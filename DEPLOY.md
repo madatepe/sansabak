@@ -35,7 +35,7 @@ git push -u origin main
 2. **New +** → **Web Service** → `sansabak` reposunu seçin.
 3. Ayarlar:
    - Runtime: Node
-   - Build command: `npm install --include=dev && npm run build --workspace=apps/api && npm run prisma:generate --workspace=apps/api && npm run prisma:push --workspace=apps/api`
+   - Build command: `npm install --include=dev && npm run prisma:generate --workspace=apps/api && npm run build --workspace=apps/api && npm run prisma:push --workspace=apps/api`
    - Start command: `npm run start --workspace=apps/api`
    - Health check: `/health`
 4. Environment:
