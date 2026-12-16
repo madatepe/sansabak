@@ -1,0 +1,379 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PARTICIPANT
+  PLATFORM_ADMIN
+  FINANCE
+  FINANCE_APPROVER
+  SUPPLIER
+  INVESTOR
+  AUDITOR
+  TENANT_ADMIN
+}
+
+enum DrawStatus {
+  UPCOMING
+  ACTIVE
+  DONE
+  CANCELLED
+}
+
+enum DurationType {
+  MINUTES_15
+  HOURLY
+  DAILY
+  WEEKLY
+}
+
+enum SubmissionStatus {
+  PENDING
+  REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum PaymentStatus {
+  PENDING
+  PREPARED
+  PAID
+}
+
+enum LedgerKind {
+  TOPUP
+  TICKET_CASH
+  CANCEL_REFUND
+  WITHDRAW_HOLD
+  WITHDRAW_PAID
+  CREDIT_GRANT
+  CREDIT_SPEND
+  CREDIT_REFUND
+  CREDIT_EXPIRE
+  BONUS_NOTE
+}
+
+model Tenant {
+  id                  String   @id @default(cuid())
+  slug                String   @unique
+  name                String
+  brandName           String
+  tagline             String   @default("Şeffaf kurallar, görünür sonuçlar.")
+  primaryColor        String   @default("#E96C26")
+  accentColor         String   @default("#F6A532")
+  consolationRate     Decimal  @default(0.20) @db.Decimal(5, 4)
+  consolationTickets  Int      @default(1)
+  creditExpiryDays    Int      @default(90)
+  isPlatform          Boolean  @default(false)
+  createdAt           DateTime @default(now())
+
+  memberships   Membership[]
+  wallets       Wallet[]
+  credits       TicketCredit[]
+  ledger        LedgerEntry[]
+  suppliers     Supplier[]
+  submissions   ProductSubmission[]
+  draws         Draw[]
+  tickets       Ticket[]
+  results       DrawResult[]
+  grants        ConsolationGrant[]
+  withdrawals   Withdrawal[]
+  payouts       SupplierPayout[]
+  deliveries    Delivery[]
+  auditLogs     AuditLog[]
+  progress      UserProgress[]
+  userBadges    UserBadge[]
+  notifications Notification[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  publicCode   String   @unique
+  createdAt    DateTime @default(now())
+
+  memberships Membership[]
+}
+
+model Membership {
+  id         String  @id @default(cuid())
+  tenantId   String
+  userId     String
+  role       Role
+  supplierId String?
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  user     User      @relation(fields: [userId], references: [id])
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+
+  @@unique([tenantId, userId])
+}
+
+model Wallet {
+  id       String  @id @default(cuid())
+  tenantId String
+  userId   String
+  balance  Decimal @default(0) @db.Decimal(14, 2)
+  bonus    Decimal @default(0) @db.Decimal(14, 2)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, userId])
+}
+
+model TicketCredit {
+  id             String   @id @default(cuid())
+  tenantId       String
+  userId         String
+  quantity       Int
+  remaining      Int
+  maxTicketPrice Decimal  @db.Decimal(14, 2)
+  expiresAt      DateTime
+  sourceDrawId   String?
+  createdAt      DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, userId, expiresAt])
+}
+
+model LedgerEntry {
+  id        String     @id @default(cuid())
+  tenantId  String
+  userId    String?
+  kind      LedgerKind
+  amount    Decimal    @db.Decimal(14, 2)
+  credits   Int        @default(0)
+  label     String
+  drawId    String?
+  createdAt DateTime   @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, userId, createdAt])
+}
+
+model Supplier {
+  id       String @id @default(cuid())
+  tenantId String
+  name     String
+  type     String
+  stock    Int    @default(0)
+
+  tenant      Tenant              @relation(fields: [tenantId], references: [id])
+  memberships Membership[]
+  submissions ProductSubmission[]
+  draws       Draw[]
+}
+
+model ProductSubmission {
+  id          String           @id @default(cuid())
+  tenantId    String
+  supplierId  String
+  name        String
+  category    String
+  kind        String
+  marketValue Decimal          @db.Decimal(14, 2)
+  cost        Decimal          @db.Decimal(14, 2)
+  stock       Int
+  note        String           @default("")
+  status      SubmissionStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  supplier Supplier @relation(fields: [supplierId], references: [id])
+}
+
+model Draw {
+  id              String       @id @default(cuid())
+  tenantId        String
+  publicNo        Int
+  supplierId      String
+  name            String
+  category        String
+  kind            String
+  marketValue     Decimal      @db.Decimal(14, 2)
+  cost            Decimal      @db.Decimal(14, 2)
+  expense         Decimal      @db.Decimal(14, 2)
+  ticketPrice     Decimal      @db.Decimal(14, 2)
+  ticketCount     Int
+  soldCount       Int          @default(0)
+  status          DrawStatus   @default(UPCOMING)
+  durationType    DurationType
+  startsAt        DateTime
+  endsAt          DateTime
+  originalEndsAt  DateTime
+  extended        Boolean      @default(false)
+  winnerTicketNo  Int?
+  winnerUserId    String?
+  winnerPublic    String?
+  createdAt       DateTime     @default(now())
+
+  tenant   Tenant      @relation(fields: [tenantId], references: [id])
+  supplier Supplier    @relation(fields: [supplierId], references: [id])
+  tickets  Ticket[]
+  result   DrawResult?
+  grants   ConsolationGrant[]
+  delivery Delivery?
+  payout   SupplierPayout?
+
+  @@unique([tenantId, publicNo])
+  @@index([tenantId, status])
+}
+
+model Ticket {
+  id         String   @id @default(cuid())
+  tenantId   String
+  drawId     String
+  userId     String?
+  publicCode String
+  number     Int
+  paidCash   Decimal  @db.Decimal(14, 2)
+  creditId   String?
+  createdAt  DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  draw   Draw   @relation(fields: [drawId], references: [id])
+
+  @@unique([drawId, number])
+  @@index([tenantId, userId])
+}
+
+model DrawResult {
+  id               String   @id @default(cuid())
+  tenantId         String
+  drawId           String   @unique
+  winningTicketNo  Int
+  winnerUserId     String?
+  winnerPublic     String
+  seedHex          String
+  seedHash         String
+  ticketListHash   String
+  consolationSeed  String
+  consolationHash  String
+  createdAt        DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  draw   Draw   @relation(fields: [drawId], references: [id])
+}
+
+model ConsolationGrant {
+  id             String   @id @default(cuid())
+  tenantId       String
+  drawId         String
+  userId         String
+  ticketsGranted Int
+  maxTicketPrice Decimal  @db.Decimal(14, 2)
+  createdAt      DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  draw   Draw   @relation(fields: [drawId], references: [id])
+
+  @@unique([drawId, userId])
+}
+
+model Withdrawal {
+  id        String        @id @default(cuid())
+  tenantId  String
+  userId    String
+  amount    Decimal       @db.Decimal(14, 2)
+  status    PaymentStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+}
+
+model SupplierPayout {
+  id        String        @id @default(cuid())
+  tenantId  String
+  drawId    String        @unique
+  supplierId String
+  amount    Decimal       @db.Decimal(14, 2)
+  status    PaymentStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  draw   Draw   @relation(fields: [drawId], references: [id])
+}
+
+model Delivery {
+  id          String    @id @default(cuid())
+  tenantId    String
+  drawId      String    @unique
+  delivered   Boolean   @default(false)
+  deliveredAt DateTime?
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  draw   Draw   @relation(fields: [drawId], references: [id])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  tenantId  String
+  actor     String
+  area      String
+  action    String
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, createdAt])
+}
+
+model Badge {
+  id          String @id @default(cuid())
+  code        String @unique
+  name        String
+  description String
+
+  users UserBadge[]
+}
+
+model UserBadge {
+  id       String   @id @default(cuid())
+  tenantId String
+  userId   String
+  badgeId  String
+  earnedAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  badge  Badge  @relation(fields: [badgeId], references: [id])
+
+  @@unique([tenantId, userId, badgeId])
+}
+
+model UserProgress {
+  id              String    @id @default(cuid())
+  tenantId        String
+  userId          String
+  xp              Int       @default(0)
+  streakDays      Int       @default(0)
+  lastVisitDate   String?
+  resultsWatched  Int       @default(0)
+  participations  Int       @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, userId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  tenantId  String
+  userId    String
+  title     String
+  body      String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, userId, createdAt])
+}
