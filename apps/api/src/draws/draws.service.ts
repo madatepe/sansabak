@@ -151,7 +151,7 @@ export class DrawsService {
       remaining: draw.ticketCount - draw.soldCount,
       balance: money(wallet?.balance),
       canAfford: cashTotal <= money(wallet?.balance) + 1e-9,
-      loseNote: 'Kazanamazsan nakit iade yok. Şansına bilet hakkı çıkabilir.',
+      loseNote: 'Şansın bu turda da açık. Katıldığın her çekiliş yeni bir fırsat.',
     };
   }
 
@@ -308,6 +308,26 @@ export class DrawsService {
       grouped.set(t.drawId, row);
     }
     return [...grouped.values()].map((r) => ({ ...r, numbers: r.numbers.sort((a: number, b: number) => a - b) }));
+  }
+
+  async pulse(slug = 'sansabak') {
+    const tenant = await this.prisma.tenant.findUnique({ where: { slug } });
+    if (!tenant) return { winnersToday: 0, winnersTotal: 0, activeDraws: 0, latest: null };
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    const start = new Date(`${day}T00:00:00+03:00`);
+    const done = await this.prisma.draw.findMany({
+      where: { tenantId: tenant.id, status: DrawStatus.DONE },
+      include: { result: true },
+      orderBy: { publicNo: 'desc' },
+    });
+    const today = done.filter((d) => (d.result?.createdAt || d.createdAt) >= start);
+    const latest = done[0];
+    return {
+      winnersToday: new Set(today.map((d) => d.winnerPublic).filter(Boolean)).size,
+      winnersTotal: new Set(done.map((d) => d.winnerPublic).filter(Boolean)).size,
+      activeDraws: await this.prisma.draw.count({ where: { tenantId: tenant.id, status: DrawStatus.ACTIVE } }),
+      latest: latest ? { name: latest.name, winnerPublic: latest.winnerPublic } : null,
+    };
   }
 
   async results(tenantId: string) {

@@ -15,6 +15,11 @@ export class DrawsController {
     private prisma: PrismaService,
   ) {}
 
+  @Get('public/pulse')
+  pulse(@Query('slug') slug?: string) {
+    return this.draws.pulse(slug || 'sansabak');
+  }
+
   @Get('public/tenants/:slug')
   async tenant(@Param('slug') slug: string) {
     const tenant = await this.prisma.tenant.findUnique({ where: { slug } });

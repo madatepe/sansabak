@@ -72,7 +72,7 @@ async function main() {
       slug: 'sansabak',
       name: 'Şansa Bak',
       brandName: 'Şansa Bak',
-      tagline: 'Katıl, sonucu izle, hakkını sakla.',
+      tagline: 'Bugün şansına bak. Sıradaki kazanan sen olabilirsin.',
       isPlatform: true,
     },
   });
@@ -81,7 +81,7 @@ async function main() {
       slug: 'abc-oto',
       name: 'ABC OTO',
       brandName: 'ABC OTO',
-      tagline: 'ABC OTO çekilişleri, kendi alanında.',
+      tagline: 'ABC OTO alanında şansına bak.',
       primaryColor: '#1F4E79',
       accentColor: '#C9A227',
     },

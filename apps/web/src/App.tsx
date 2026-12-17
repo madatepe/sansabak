@@ -63,6 +63,66 @@ function Pill({ status }: { status: string }) {
   return <span className={`pill ${status}`}>{STATUS[status] || status}</span>;
 }
 
+type Pulse = {
+  winnersToday: number;
+  winnersTotal: number;
+  activeDraws: number;
+  latest: { name: string; winnerPublic: string | null } | null;
+};
+
+function hopeLine(pulse: Pulse | null, brand = 'Şansa Bak') {
+  if (!pulse) return 'Şansın bugün de açık.';
+  if (pulse.winnersToday > 0) return `Bugün ${brand}'ta ${pulse.winnersToday} kişi çekiliş kazandı.`;
+  if (pulse.latest?.winnerPublic) return `${pulse.latest.winnerPublic}, ${pulse.latest.name} çekilişini kazandı. Sıradaki sen olabilirsin.`;
+  if (pulse.winnersTotal > 0) return `${brand}'ta ${pulse.winnersTotal} kişi ödülüne kavuştu. Sıradaki sen olabilirsin.`;
+  if (pulse.activeDraws > 0) return `Şu an ${pulse.activeDraws} çekiliş açık. Sıradaki kazanan sen olabilirsin.`;
+  return 'Şansın bugün de açık. Sıradaki kazanan sen olabilirsin.';
+}
+
+function usePulse(slug = 'sansabak') {
+  const [pulse, setPulse] = useState<Pulse | null>(null);
+  useEffect(() => {
+    const query = slug && slug !== 'sansabak' ? `?slug=${encodeURIComponent(slug)}` : '';
+    api<Pulse>(`/public/pulse${query}`)
+      .then(setPulse)
+      .catch(() => setPulse({ winnersToday: 0, winnersTotal: 0, activeDraws: 0, latest: null }));
+  }, [slug]);
+  return pulse;
+}
+
+function PageLoader({ label = 'Şansın hazırlanıyor…', compact }: { label?: string; compact?: boolean }) {
+  return (
+    <div className={`page-loader ${compact ? 'compact' : ''}`} role="status" aria-live="polite">
+      <span className="spinner" aria-hidden="true" />
+      {label}
+    </div>
+  );
+}
+
+function CardSkeletons({ count = 6 }: { count?: number }) {
+  return (
+    <div className="cards" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => <div key={i} className="skel skel-card" />)}
+    </div>
+  );
+}
+
+function MetricSkeletons({ count = 4 }: { count?: number }) {
+  return (
+    <div className="metrics" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => <div key={i} className="skel skel-metric" />)}
+    </div>
+  );
+}
+
+function TableSkeleton({ rows = 6 }: { rows?: number }) {
+  return (
+    <div className="panel" aria-label="Yükleniyor">
+      {Array.from({ length: rows }, (_, i) => <div key={i} className="skel skel-row" />)}
+    </div>
+  );
+}
+
 function ThemeToggle() {
   const [theme, setTheme] = useState<Theme>(readTheme);
   useEffect(() => { applyTheme(theme); }, [theme]);
@@ -164,7 +224,7 @@ function navFor(user: SessionUser) {
 
 function Guard({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) return <p className="auth-loading">Yükleniyor…</p>;
+  if (loading) return <div className="auth-loading"><PageLoader label="Hesabın açılıyor…" /></div>;
   if (!user) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
@@ -174,9 +234,17 @@ function Shell({ children, wallet }: { children: ReactNode; wallet?: { balance: 
   const loc = useLocation();
   const nav = useNavigate();
   const [progress, setProgress] = useState<any>(null);
+  const [heldWallet, setHeldWallet] = useState<any>(null);
   useEffect(() => {
     if (user?.role === 'PARTICIPANT') api('/me/progress').then(setProgress).catch(() => undefined);
   }, [user?.role]);
+  useEffect(() => {
+    if (wallet) setHeldWallet(wallet);
+  }, [wallet]);
+  useEffect(() => {
+    if (user?.role !== 'PARTICIPANT' || wallet) return;
+    api('/wallet').then(setHeldWallet).catch(() => undefined);
+  }, [user?.role, wallet]);
   if (!user) return null;
   const items = navFor(user);
   const mobile = items;
@@ -190,17 +258,29 @@ function Shell({ children, wallet }: { children: ReactNode; wallet?: { balance: 
             <Logo name={user.tenant.brandName} />
           </Link>
           <div className="chips">
-            {wallet && (
+            {(wallet || heldWallet) && (
               <>
-                <span className="chip cash"><Moji name="coin" size={18} /><span><small>Bakiye</small>{tl(wallet.balance)}</span></span>
-                <span className="chip credit"><Moji name="ticket" size={18} /><span><small>Hak</small>{wallet.creditCount}</span></span>
-                {wallet.bonus ? <span className="chip xp"><Moji name="gift" size={18} /><span><small>Bonus</small>{tl(wallet.bonus)}</span></span> : null}
+                <span className="chip cash"><Moji name="coin" size={18} /><span><small>Bakiye</small>{tl((wallet || heldWallet).balance)}</span></span>
+                <span className="chip credit"><Moji name="ticket" size={18} /><span><small>Hak</small>{(wallet || heldWallet).creditCount}</span></span>
+                {(wallet || heldWallet).bonus ? <span className="chip xp"><Moji name="gift" size={18} /><span><small>Bonus</small>{tl((wallet || heldWallet).bonus)}</span></span> : null}
+              </>
+            )}
+            {user.role === 'PARTICIPANT' && !(wallet || heldWallet) && (
+              <>
+                <span className="chip skel" style={{ width: 96, height: 36 }} />
+                <span className="chip skel" style={{ width: 72, height: 36 }} />
               </>
             )}
             {progress && (
               <>
                 <span className="chip xp"><Moji name="star" size={18} /><span><small>XP</small>{progress.xp}</span></span>
                 <span className="chip streak"><Moji name="fire" size={18} /><span><small>Seri</small>{progress.streakDays} gün</span></span>
+              </>
+            )}
+            {user.role === 'PARTICIPANT' && !progress && (
+              <>
+                <span className="chip skel" style={{ width: 64, height: 36 }} />
+                <span className="chip skel" style={{ width: 80, height: 36 }} />
               </>
             )}
             <span className="chip account-chip"><Icon name="user-round" /><span><small>Hesap</small>{user.name}</span></span>
@@ -258,15 +338,20 @@ const DEMO_ROLES: { email: string; title: string; detail: string; icon: IconName
 function LoginPage() {
   const { login } = useAuth();
   const nav = useNavigate();
+  const pulse = usePulse();
   const [email, setEmail] = useState('deniz@sansabak.demo');
   const [password, setPassword] = useState('Demo123!');
   const [tenantSlug, setTenantSlug] = useState('sansabak');
   const [accounts, setAccounts] = useState<DemoAccount[]>([]);
+  const [accountsReady, setAccountsReady] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
 
   useEffect(() => {
-    api<DemoAccount[]>('/auth/demo-accounts').then(setAccounts).catch(() => undefined);
+    api<DemoAccount[]>('/auth/demo-accounts')
+      .then(setAccounts)
+      .catch(() => undefined)
+      .finally(() => setAccountsReady(true));
   }, []);
 
   const enter = async (nextEmail: string, nextPassword: string, nextTenant: string) => {
@@ -299,13 +384,16 @@ function LoginPage() {
       <aside className="auth-aside">
         <div className="hero-spark"><Moji name="sparkles" size={42} /><Moji name="star" size={28} /></div>
         <Logo name="Şansa Bak" />
-        <p>Katıl, sonucu izle, hakkını sakla. Yıldızlar, seriler ve bonus haklar burada parlar.</p>
+        <p className="hope-line"><Moji name="trophy" size={20} />{hopeLine(pulse)}</p>
+        <p>Bugün şansına bak. Açık çekilişlerde kazanan bilet her an çıkabilir.</p>
       </aside>
       <form className="auth-form" onSubmit={submit}>
         <div className="auth-theme"><ThemeToggle /></div>
         <h1>Giriş</h1>
-        <p className="muted" style={{ margin: '0 0 16px' }}>Demo için hesap türünü seç. Tek dokunuşla o role girersin.</p>
-        <div className="demo-roles">
+        <p className="hope-line"><Moji name="star" size={18} />{hopeLine(pulse)}</p>
+        <p className="muted" style={{ margin: '0 0 16px' }}>Hesap türünü seç, tek dokunuşla şansına bak.</p>
+        {!accountsReady && <PageLoader label="Hesaplar hazırlanıyor…" />}
+        {accountsReady && <div className="demo-roles">
           {roleCards.map((role) => (
             <button
               key={role.email}
@@ -321,7 +409,7 @@ function LoginPage() {
               </span>
             </button>
           ))}
-        </div>
+        </div>}
         {error && <p style={{ color: 'var(--red)', marginTop: 10 }}>{error}</p>}
         <details className="manual-login">
           <summary>E-posta ile giriş</summary>
@@ -354,27 +442,34 @@ function LoginPage() {
 function RegisterPage() {
   const { register } = useAuth();
   const nav = useNavigate();
+  const pulse = usePulse();
   const [form, setForm] = useState({ name: '', email: '', password: '', tenantSlug: 'sansabak' });
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   return (
     <div className="auth">
       <SparkleField />
       <aside className="auth-aside">
         <div className="hero-spark"><Moji name="gift" size={40} /><Moji name="star" size={26} /></div>
         <Logo name="Şansa Bak" />
-        <p>Yeni hesap sanal bakiyeyle açılır. İlk girişte seri ve XP sayacı yanar.</p>
+        <p className="hope-line"><Moji name="trophy" size={20} />{hopeLine(pulse)}</p>
+        <p>Hesabını aç, ilk çekilişine katıl. Şansın bugün de parlar.</p>
       </aside>
       <form className="auth-form" onSubmit={async (e) => {
         e.preventDefault();
+        setBusy(true);
         try {
           await register(form);
           nav('/');
         } catch (err: any) {
           setError(err.message);
+        } finally {
+          setBusy(false);
         }
       }}>
         <div className="auth-theme"><ThemeToggle /></div>
         <h1>Kayıt</h1>
+        <p className="hope-line"><Moji name="gift" size={18} />{hopeLine(pulse)}</p>
         <div className="fields" style={{ gridTemplateColumns: '1fr', marginTop: 16 }}>
           <label>Ad<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
           <label>E-posta<input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
@@ -387,15 +482,20 @@ function RegisterPage() {
           </label>
         </div>
         {error && <p style={{ color: 'var(--red)' }}>{error}</p>}
-        <button className="btn primary" style={{ marginTop: 14 }}>Hesap oluştur</button>
+        <button className="btn primary" style={{ marginTop: 14 }} disabled={busy}>{busy ? 'Hesabın açılıyor…' : 'Hesap oluştur'}</button>
       </form>
     </div>
   );
 }
 
+function almostGone(draw: { status?: string; remaining?: number; ticketCount?: number }) {
+  return draw.status === 'ACTIVE' && !!draw.ticketCount && (draw.remaining || 0) > 0 && (draw.remaining || 0) / draw.ticketCount <= 0.2;
+}
+
 function DrawCard({ draw }: { draw: any }) {
+  const scarce = almostGone(draw);
   return (
-    <article className="card">
+    <article className={`card ${scarce ? 'scarce-card' : ''}`}>
       <div className="art" style={{ background: ART[draw.kind] || ART.speaker }}>
         {draw.name.slice(0, 18)}
         <Moji name={draw.status === 'DONE' ? 'trophy' : 'ticket'} size={26} />
@@ -405,8 +505,11 @@ function DrawCard({ draw }: { draw: any }) {
         <h3>{draw.name}</h3>
         <div className="price">{tl(draw.marketValue)}</div>
         <div className="muted">{draw.supplierName} · {tl(draw.ticketPrice)} / bilet</div>
-        <div className="bar"><i style={{ width: `${draw.soldPct}%` }} /></div>
-        <div className="between muted"><span>{draw.soldCount} / {draw.ticketCount} bilet</span><span>kalan {draw.remaining}</span></div>
+        <div className={`bar ${scarce ? 'hot' : ''}`}><i style={{ width: `${draw.soldPct}%` }} /></div>
+        <div className="between muted">
+          <span>{draw.soldCount} / {draw.ticketCount} bilet</span>
+          <span className={scarce ? 'scarce' : ''}>{scarce ? `Tükenmek üzere · ${draw.remaining}` : `kalan ${draw.remaining}`}</span>
+        </div>
         <Link className="btn dark" to={`/draws/${draw.id}`}><Icon name="sparkles" size={16} />İncele</Link>
       </div>
     </article>
@@ -415,22 +518,25 @@ function DrawCard({ draw }: { draw: any }) {
 
 function ParticipantHome({ toast }: { toast: (t: string) => void }) {
   const { user } = useAuth();
+  const pulse = usePulse(user?.tenant.slug);
   const [draws, setDraws] = useState<any[]>([]);
   const [wallet, setWallet] = useState<any>(null);
   const [progress, setProgress] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     Promise.all([api('/draws'), api('/wallet'), api('/me/progress')])
       .then(([d, w, p]) => { setDraws(d); setWallet(w); setProgress(p); })
-      .catch((e) => toast(e.message));
+      .catch((e) => toast(e.message))
+      .finally(() => setLoading(false));
   }, []);
   const active = draws.filter((d) => d.status === 'ACTIVE');
   return (
     <Shell wallet={wallet}>
       <section className="hero">
         <div className="hero-spark"><Moji name="sparkles" size={46} /><Moji name="star" size={28} /><Moji name="gift" size={32} /></div>
-        <div className="muted">{user?.tenant.tagline}</div>
+        <div className="hope-line"><Moji name="trophy" size={20} />{hopeLine(pulse, user?.tenant.brandName)}</div>
         <h1>Bugün şansına <span>bak.</span></h1>
-        <p>Kurallar açık: bilet dolmadan sonuç yok. Kazanamazsan nakit iade yok; şansına başka çekilişte kullanabileceğin bilet hakkı çıkabilir.</p>
+        <p>Açık çekilişlerde kazanan bilet her an çıkabilir. Şansına bak, sıradaki ödül senin olabilir.</p>
         <div className="row">
           <Link className="btn primary" to="/draws"><Icon name="sparkles" />Çekilişleri gör</Link>
           <Link className="btn dark" to="/wallet"><Moji name="gift" size={18} />Cüzdan ve haklar</Link>
@@ -442,7 +548,7 @@ function ParticipantHome({ toast }: { toast: (t: string) => void }) {
           </div>
         )}
       </section>
-      {progress && (
+      {loading ? <MetricSkeletons /> : progress && (
         <div className="metrics">
           <div className="metric bonus"><span><Moji name="trophy" size={18} />Unvan</span><strong>{progress.title}</strong></div>
           <div className="metric"><span><Moji name="fire" size={18} />Seri</span><strong>{progress.streakDays} gün</strong></div>
@@ -451,28 +557,47 @@ function ParticipantHome({ toast }: { toast: (t: string) => void }) {
         </div>
       )}
       <div className="between"><h2>Devam edenler</h2><Link to="/draws">Tümü</Link></div>
-      <div className="cards" style={{ marginTop: 12 }}>{active.map((d) => <DrawCard key={d.id} draw={d} />)}</div>
+      {loading ? <div style={{ marginTop: 12 }}><CardSkeletons count={3} /></div> : (
+        <>
+          <div className="cards" style={{ marginTop: 12 }}>{active.map((d) => <DrawCard key={d.id} draw={d} />)}</div>
+          {active.length === 0 && <p className="empty-state">Yeni çekilişler hazırlanıyor. Bu arada sonuçlara bak, şansın açık kalsın.</p>}
+        </>
+      )}
     </Shell>
   );
 }
 
 function DrawsPage({ toast }: { toast: (t: string) => void }) {
+  const { user } = useAuth();
+  const pulse = usePulse(user?.tenant.slug);
   const [draws, setDraws] = useState<any[]>([]);
   const [wallet, setWallet] = useState<any>(null);
   const [filter, setFilter] = useState('ALL');
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    Promise.all([api('/draws'), api('/wallet').catch(() => null)]).then(([d, w]) => { setDraws(d); setWallet(w); }).catch((e) => toast(e.message));
+    Promise.all([api('/draws'), api('/wallet').catch(() => null)])
+      .then(([d, w]) => { setDraws(d); setWallet(w); })
+      .catch((e) => toast(e.message))
+      .finally(() => setLoading(false));
   }, []);
   const shown = draws.filter((d) => filter === 'ALL' || d.status === filter);
   return (
     <Shell wallet={wallet}>
-      <div className="pagehead"><h2>Çekiliş kataloğu</h2><p>Doluluk, fiyat ve kalan bilet gerçek kayıttır.</p></div>
+      <div className="pagehead">
+        <h2>Çekiliş kataloğu</h2>
+        <p>{pulse ? hopeLine(pulse, user?.tenant.brandName) : 'Şansını seç. Açık çekilişlerde kazanan bilet her an çıkabilir.'}</p>
+      </div>
       <div className="row" style={{ marginBottom: 12 }}>
         {['ALL', 'ACTIVE', 'UPCOMING', 'DONE', 'CANCELLED'].map((f) => (
           <button key={f} className={`btn small ${filter === f ? 'dark' : ''}`} onClick={() => setFilter(f)}>{f === 'ALL' ? 'Tümü' : STATUS[f]}</button>
         ))}
       </div>
-      <div className="cards">{shown.map((d) => <DrawCard key={d.id} draw={d} />)}</div>
+      {loading ? <CardSkeletons /> : (
+        <>
+          <div className="cards">{shown.map((d) => <DrawCard key={d.id} draw={d} />)}</div>
+          {shown.length === 0 && <p className="empty-state">Bu listede henüz çekiliş yok. Şansın açık kalsın, yeni turlar yolda.</p>}
+        </>
+      )}
     </Shell>
   );
 }
@@ -485,6 +610,8 @@ function DrawDetailPage({ toast }: { toast: (t: string) => void }) {
   const [qty, setQty] = useState(1);
   const [quote, setQuote] = useState<any>(null);
   const [scene, setScene] = useState<any>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [buying, setBuying] = useState(false);
 
   const load = async () => {
     const [d, w] = await Promise.all([api(`/draws/${id}`), user?.role === 'PARTICIPANT' ? api('/wallet') : Promise.resolve(null)]);
@@ -495,11 +622,15 @@ function DrawDetailPage({ toast }: { toast: (t: string) => void }) {
 
   useEffect(() => { load().catch((e) => toast(e.message)); }, [id]);
   useEffect(() => {
-    if (!id || user?.role !== 'PARTICIPANT') return;
-    api(`/draws/${id}/quote?quantity=${qty}`).then(setQuote).catch(() => setQuote(null));
-  }, [id, qty, draw?.soldCount]);
+    if (!id || user?.role !== 'PARTICIPANT' || draw?.status !== 'ACTIVE') return;
+    setQuoteLoading(true);
+    api(`/draws/${id}/quote?quantity=${qty}`)
+      .then(setQuote)
+      .catch(() => setQuote(null))
+      .finally(() => setQuoteLoading(false));
+  }, [id, qty, draw?.soldCount, draw?.status]);
 
-  if (!draw) return <Shell wallet={wallet}><p>Yükleniyor…</p></Shell>;
+  if (!draw) return <Shell wallet={wallet}><PageLoader label="Çekiliş açılıyor…" /></Shell>;
 
   return (
     <Shell wallet={wallet}>
@@ -511,35 +642,39 @@ function DrawDetailPage({ toast }: { toast: (t: string) => void }) {
           <h1 style={{ margin: '8px 0' }}>{draw.name}</h1>
           <p className="muted">{draw.supplierName} · {tl(draw.marketValue)}</p>
           <p>Bilet {tl(draw.ticketPrice)} · {draw.soldCount}/{draw.ticketCount} · şans {draw.oddsLabel}</p>
-          <div className="bar" style={{ margin: '10px 0' }}><i style={{ width: `${draw.soldPct}%` }} /></div>
-          <div className="callout">Bütün biletler satılmadan sonuç yok. Süre biter ve uzatma da dolmazsa katılım %100 iade edilir. Kazanamazsan nakit iade yoktur.</div>
+          {almostGone(draw) && <p className="scarce">Tükenmek üzere · son {draw.remaining} bilet</p>}
+          <div className={`bar ${almostGone(draw) ? 'hot' : ''}`} style={{ margin: '10px 0' }}><i style={{ width: `${draw.soldPct}%` }} /></div>
+          <div className="callout">Biletler doldukça şansın netleşir. Kazanan bilet herkese açık kayda işlenir.</div>
           {draw.eligibleCredits > 0 && <div className="callout credit">Bu çekilişte kullanabileceğin {draw.eligibleCredits} bilet hakkın var. Önce haklar harcanır.</div>}
           {user?.role === 'PARTICIPANT' && draw.status === 'ACTIVE' && (
             <>
               <label>Bilet adedi<input type="number" min={1} max={draw.remaining} value={qty} onChange={(e) => setQty(Number(e.target.value))} /></label>
-              {quote && (
+              {quoteLoading && <PageLoader compact label="Şansın hesaplanıyor…" />}
+              {!quoteLoading && quote && (
                 <div className="callout">
                   Hak: {quote.creditUse} · Nakit: {tl(quote.cashTotal)} · Olasılık {quote.odds}
                   <div>{quote.loseNote}</div>
                 </div>
               )}
-              <button className="btn primary" disabled={!quote?.canAfford} onClick={async () => {
+              <button className="btn primary" disabled={!quote?.canAfford || buying || quoteLoading} onClick={async () => {
+                setBuying(true);
                 try {
                   const res = await api<any>(`/draws/${id}/buy`, { method: 'POST', body: JSON.stringify({ quantity: qty }) });
-                  toast('Biletlerin kaydedildi.');
+                  toast('Biletlerin kaydedildi. Şansın açık.');
                   setDraw(res.draw);
                   if (res.finished) setScene(res.draw);
                   const w = await api('/wallet');
                   setWallet(w);
                 } catch (e: any) { toast(e.message); }
-              }}><Icon name="ticket" />Katıl</button>
+                finally { setBuying(false); }
+              }}><Icon name="ticket" />{buying ? 'Katılıyorsun…' : 'Katıl'}</button>
             </>
           )}
           {draw.myTicketCount > 0 && <p style={{ marginTop: 10 }}>Biletlerin: {draw.myTicketNumbers.map((n: number) => `#${n}`).join(', ')}</p>}
           {draw.status === 'DONE' && (
             <div className="callout credit" style={{ marginTop: 12 }}>
               Kazanan bilet #{draw.winnerTicketNo} · {draw.winnerPublic}
-              {draw.won ? ' · Bu çekilişi sen kazandın.' : ' · Bu turda kazanamadın.'}
+              {draw.won ? ' · Bu çekilişi sen kazandın.' : ' · Bu tur kapandı. Sıradaki çekilişte şansın devam ediyor.'}
               {draw.myGrant && <div>Bu turdan {draw.myGrant.ticketsGranted} bilet hakkı kazandın.</div>}
             </div>
           )}
@@ -551,7 +686,7 @@ function DrawDetailPage({ toast }: { toast: (t: string) => void }) {
             <Moji name={scene.won ? 'trophy' : 'sparkles'} size={54} />
             <div className="muted">Sonuç</div>
             <div className="big">#{scene.winnerTicketNo}</div>
-            <p>{scene.won ? 'Tebrikler, kazanan bilet sende.' : 'Bu tur kapandı. Sonuç şeffaflık kaydına işlendi.'}</p>
+            <p>{scene.won ? 'Tebrikler, kazanan bilet sende.' : 'Bu tur kapandı. Sıradaki çekilişte şansın devam ediyor.'}</p>
             {scene.myGrant && <div className="callout credit">Bu turdan {scene.myGrant.ticketsGranted} bilet hakkı kazandın.</div>}
             <button className="btn primary" onClick={() => setScene(null)}>Tamam</button>
           </div>
@@ -564,27 +699,34 @@ function DrawDetailPage({ toast }: { toast: (t: string) => void }) {
 function TicketsPage({ toast }: { toast: (t: string) => void }) {
   const [rows, setRows] = useState<any[]>([]);
   const [wallet, setWallet] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    Promise.all([api('/me/tickets'), api('/wallet')]).then(([t, w]) => { setRows(t); setWallet(w); }).catch((e) => toast(e.message));
+    Promise.all([api('/me/tickets'), api('/wallet')])
+      .then(([t, w]) => { setRows(t); setWallet(w); })
+      .catch((e) => toast(e.message))
+      .finally(() => setLoading(false));
   }, []);
   return (
     <Shell wallet={wallet}>
-      <div className="pagehead"><h2>Biletlerim</h2><p>Katıldığın çekilişler ve sonuçları.</p></div>
-      <div className="panel tablewrap">
-        <table>
-          <thead><tr><th>Ürün</th><th>Biletler</th><th>Durum</th><th>Sonuç</th></tr></thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.drawId}>
-                <td><Link to={`/draws/${r.drawId}`}>{r.name}</Link></td>
-                <td>{r.numbers.map((n: number) => `#${n}`).join(', ')}</td>
-                <td><Pill status={r.status} /></td>
-                <td>{r.won ? 'Kazandın' : r.grant ? `${r.grant} hak` : r.status === 'DONE' ? 'Kazanamadın' : 'Bekliyor'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <div className="pagehead"><h2>Biletlerim</h2><p>Katıldığın her çekiliş yeni bir fırsat. Sonuçlar burada parlar.</p></div>
+      {loading ? <TableSkeleton /> : (
+        <div className="panel tablewrap">
+          <table>
+            <thead><tr><th>Ürün</th><th>Biletler</th><th>Durum</th><th>Sonuç</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.drawId}>
+                  <td><Link to={`/draws/${r.drawId}`}>{r.name}</Link></td>
+                  <td>{r.numbers.map((n: number) => `#${n}`).join(', ')}</td>
+                  <td><Pill status={r.status} /></td>
+                  <td>{r.won ? 'Kazandın' : r.grant ? `${r.grant} hak` : r.status === 'DONE' ? 'Sıradaki tur' : r.status === 'CANCELLED' ? 'İade edildi' : 'Şansın açık'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {rows.length === 0 && <p className="empty-state">Henüz biletin yok. Açık çekilişlerden birine katıl, şansın başlasın.</p>}
+        </div>
+      )}
     </Shell>
   );
 }
@@ -595,10 +737,10 @@ function WalletPage({ toast }: { toast: (t: string) => void }) {
   const [mode, setMode] = useState<'topup' | 'withdraw' | null>(null);
   const load = () => api('/wallet').then(setWallet).catch((e) => toast(e.message));
   useEffect(() => { load(); }, []);
-  if (!wallet) return <Shell><p>Yükleniyor…</p></Shell>;
+  if (!wallet) return <Shell><PageLoader label="Cüzdanın açılıyor…" /></Shell>;
   return (
     <Shell wallet={wallet}>
-      <div className="pagehead"><h2>Cüzdanım</h2><p>Ana bakiye çekilebilir sanal tutardır. Bilet hakkı nakde çevrilmez.</p></div>
+      <div className="pagehead"><h2>Cüzdanım</h2><p>Bakiyen ve hakların bir sonraki çekilişin için hazır.</p></div>
       <div className="metrics">
         <div className="metric bonus"><span><Moji name="coin" size={18} />Ana bakiye</span><strong>{tl(wallet.balance)}</strong></div>
         <div className="metric bonus"><span><Moji name="gift" size={18} />Bonus</span><strong>{tl(wallet.bonus)}</strong></div>
@@ -612,7 +754,7 @@ function WalletPage({ toast }: { toast: (t: string) => void }) {
       </div>
       <div className="panel">
         <h3><Moji name="gift" size={22} /> Hakların</h3>
-        {wallet.credits.length === 0 && <p className="muted">Şu an kullanılabilir hakkın yok.</p>}
+        {wallet.credits.length === 0 && <p className="muted">Hakların sonraki turlarda birikebilir. Şimdilik açık çekilişlere bakabilirsin.</p>}
         {wallet.credits.map((c: any) => (
           <div key={c.id} className="credit-row">
             <strong><Moji name="star" size={18} /> {c.remaining} hak</strong>
@@ -660,15 +802,18 @@ function ProfilePage({ toast }: { toast: (t: string) => void }) {
   const [progress, setProgress] = useState<any>(null);
   const [notes, setNotes] = useState<any[]>([]);
   const [wallet, setWallet] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     Promise.all([api('/me/progress'), api('/me/notifications'), api('/wallet')])
       .then(([p, n, w]) => { setProgress(p); setNotes(n); setWallet(w); })
-      .catch((e) => toast(e.message));
+      .catch((e) => toast(e.message))
+      .finally(() => setLoading(false));
   }, []);
   return (
     <Shell wallet={wallet}>
-      <div className="pagehead"><h2>{user?.name}</h2><p>{user?.publicCode} · Seviye olasılığı değiştirmez.</p></div>
-      {progress && (
+      <div className="pagehead"><h2>{user?.name}</h2><p>{user?.publicCode} · Her katılım seni bir sonraki unvana taşır.</p></div>
+      {loading && <MetricSkeletons />}
+      {!loading && progress && (
         <>
           <div className="metrics">
             <div className="metric bonus"><span><Moji name="trophy" size={18} />Unvan</span><strong>{progress.title}</strong></div>
@@ -693,7 +838,7 @@ function ProfilePage({ toast }: { toast: (t: string) => void }) {
       )}
       <div className="panel">
         <h3>Bildirimler</h3>
-        {notes.map((n) => <p key={n.id}><strong>{n.title}</strong> · {n.body}</p>)}
+        {loading ? <TableSkeleton rows={3} /> : notes.length === 0 ? <p className="muted">Yeni haberler burada parlayacak.</p> : notes.map((n) => <p key={n.id}><strong>{n.title}</strong> · {n.body}</p>)}
       </div>
       <div className="row">
         <Link className="btn" to="/results">Sonuçlar</Link>
@@ -704,21 +849,29 @@ function ProfilePage({ toast }: { toast: (t: string) => void }) {
 }
 
 function ResultsPage({ toast }: { toast: (t: string) => void }) {
+  const { user } = useAuth();
+  const pulse = usePulse(user?.tenant.slug);
   const [rows, setRows] = useState<any[]>([]);
-  useEffect(() => { api('/results').then(setRows).catch((e) => toast(e.message)); }, []);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    api('/results').then(setRows).catch((e) => toast(e.message)).finally(() => setLoading(false));
+  }, []);
   return (
     <Shell>
-      <div className="pagehead"><h2>Sonuçlar</h2></div>
-      <div className="panel tablewrap">
-        <table>
-          <thead><tr><th>No</th><th>Ürün</th><th>Durum</th><th>Kazanan</th></tr></thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.id}><td>#{r.publicNo}</td><td>{r.name}</td><td><Pill status={r.status} /></td><td>{r.winnerPublic || '—'} {r.winnerTicketNo ? `#${r.winnerTicketNo}` : ''}</td></tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <div className="pagehead"><h2>Sonuçlar</h2><p>{pulse ? hopeLine(pulse, user?.tenant.brandName) : 'Kazananlar herkese açık kayda işlenir.'}</p></div>
+      {loading ? <TableSkeleton /> : (
+        <div className="panel tablewrap">
+          <table>
+            <thead><tr><th>No</th><th>Ürün</th><th>Durum</th><th>Kazanan</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}><td>#{r.publicNo}</td><td>{r.name}</td><td><Pill status={r.status} /></td><td>{r.winnerPublic || '—'} {r.winnerTicketNo ? `#${r.winnerTicketNo}` : ''}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          {rows.length === 0 && <p className="empty-state">İlk kazananlar burada görünecek. Şansın açık kalsın.</p>}
+        </div>
+      )}
     </Shell>
   );
 }
@@ -726,10 +879,10 @@ function ResultsPage({ toast }: { toast: (t: string) => void }) {
 function TrustPage({ toast }: { toast: (t: string) => void }) {
   const [data, setData] = useState<any>(null);
   useEffect(() => { api('/trust').then(setData).catch((e) => toast(e.message)); }, []);
-  if (!data) return <Shell><p>Yükleniyor…</p></Shell>;
+  if (!data) return <Shell><PageLoader label="Kazanan kayıtları açılıyor…" /></Shell>;
   return (
     <Shell>
-      <div className="pagehead"><h2>Şeffaflık merkezi</h2><p>Kişisel veri gösterilmez. Bağımsız doğrulama henüz entegre değildir.</p></div>
+      <div className="pagehead"><h2>Şeffaflık merkezi</h2><p>Kazananlar herkese açık kayıttır. Kişisel veri gösterilmez.</p></div>
       <div className="metrics">
         <div className="metric"><span>Tamamlanan</span><strong>{data.completed}</strong></div>
         <div className="metric"><span>İptal</span><strong>{data.cancelled}</strong></div>
@@ -753,7 +906,7 @@ function TrustPage({ toast }: { toast: (t: string) => void }) {
 function AdminHome({ toast }: { toast: (t: string) => void }) {
   const [data, setData] = useState<any>(null);
   useEffect(() => { api('/admin/dashboard').then(setData).catch((e) => toast(e.message)); }, []);
-  if (!data) return <Shell><p>Yükleniyor…</p></Shell>;
+  if (!data) return <Shell><PageLoader label="Özet hazırlanıyor…" /></Shell>;
   return (
     <Shell>
       <div className="pagehead"><h2>Operasyon</h2></div>
@@ -794,24 +947,26 @@ function DrawTable({ rows, fill }: { rows: any[]; fill?: (id: string) => void })
 
 function AdminDraws({ toast }: { toast: (t: string) => void }) {
   const [rows, setRows] = useState<any[]>([]);
-  const load = () => api('/admin/dashboard').then((d) => setRows(d.draws)).catch((e) => toast(e.message));
+  const [loading, setLoading] = useState(true);
+  const load = () => api('/admin/dashboard').then((d) => setRows(d.draws)).catch((e) => toast(e.message)).finally(() => setLoading(false));
   useEffect(() => { load(); }, []);
   return (
     <Shell>
       <div className="pagehead"><h2>Çekiliş yönetimi</h2><p>Demo doldur, kalan biletleri havuz kaydıyla tamamlar ve sonucu üretir.</p></div>
-      <DrawTable rows={rows} fill={async (id) => { await api(`/admin/draws/${id}/fill`, { method: 'POST' }); toast('Çekiliş tamamlandı.'); load(); }} />
+      {loading && rows.length === 0 ? <TableSkeleton /> : <DrawTable rows={rows} fill={async (id) => { await api(`/admin/draws/${id}/fill`, { method: 'POST' }); toast('Çekiliş tamamlandı.'); load(); }} />}
     </Shell>
   );
 }
 
 function SubmissionsPage({ toast }: { toast: (t: string) => void }) {
   const [rows, setRows] = useState<any[]>([]);
-  const load = () => api('/admin/submissions').then(setRows).catch((e) => toast(e.message));
+  const [loading, setLoading] = useState(true);
+  const load = () => api('/admin/submissions').then(setRows).catch((e) => toast(e.message)).finally(() => setLoading(false));
   useEffect(() => { load(); }, []);
   return (
     <Shell>
       <div className="pagehead"><h2>Ürün teklifleri</h2></div>
-      <div className="panel tablewrap">
+      {loading && rows.length === 0 ? <TableSkeleton /> : <div className="panel tablewrap">
         <table>
           <thead><tr><th>Ürün</th><th>Firma</th><th>Durum</th><th></th></tr></thead>
           <tbody>
@@ -839,19 +994,20 @@ function SubmissionsPage({ toast }: { toast: (t: string) => void }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
     </Shell>
   );
 }
 
 function DeliveriesPage({ toast }: { toast: (t: string) => void }) {
   const [rows, setRows] = useState<any[]>([]);
-  const load = () => api('/admin/deliveries').then(setRows).catch((e) => toast(e.message));
+  const [loading, setLoading] = useState(true);
+  const load = () => api('/admin/deliveries').then(setRows).catch((e) => toast(e.message)).finally(() => setLoading(false));
   useEffect(() => { load(); }, []);
   return (
     <Shell>
       <div className="pagehead"><h2>Teslimatlar</h2></div>
-      <div className="panel tablewrap">
+      {loading && rows.length === 0 ? <TableSkeleton /> : <div className="panel tablewrap">
         <table>
           <thead><tr><th>Ürün</th><th>Kazanan</th><th>Durum</th><th></th></tr></thead>
           <tbody>
@@ -865,20 +1021,23 @@ function DeliveriesPage({ toast }: { toast: (t: string) => void }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
     </Shell>
   );
 }
 
 function LogsPage({ toast }: { toast: (t: string) => void }) {
   const [rows, setRows] = useState<any[]>([]);
-  useEffect(() => { api('/admin/logs').then(setRows).catch((e) => toast(e.message)); }, []);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => { api('/admin/logs').then(setRows).catch((e) => toast(e.message)).finally(() => setLoading(false)); }, []);
   return (
     <Shell>
       <div className="pagehead"><h2>İşlem kayıtları</h2></div>
-      <div className="panel">
-        {rows.map((r) => <p key={r.id}><span className="muted">{dt(r.createdAt)}</span> · <strong>{r.actor}</strong> · {r.action}</p>)}
-      </div>
+      {loading ? <TableSkeleton /> : (
+        <div className="panel">
+          {rows.map((r) => <p key={r.id}><span className="muted">{dt(r.createdAt)}</span> · <strong>{r.actor}</strong> · {r.action}</p>)}
+        </div>
+      )}
     </Shell>
   );
 }
@@ -886,7 +1045,7 @@ function LogsPage({ toast }: { toast: (t: string) => void }) {
 function SettingsPage({ toast }: { toast: (t: string) => void }) {
   const [form, setForm] = useState<any>(null);
   useEffect(() => { api('/admin/tenant').then(setForm).catch((e) => toast(e.message)); }, []);
-  if (!form) return <Shell><p>Yükleniyor…</p></Shell>;
+  if (!form) return <Shell><PageLoader label="Marka ayarları açılıyor…" /></Shell>;
   return (
     <Shell>
       <div className="pagehead"><h2>Marka ve teselli kuralı</h2></div>
@@ -905,19 +1064,22 @@ function SettingsPage({ toast }: { toast: (t: string) => void }) {
 
 function TenantsPage({ toast }: { toast: (t: string) => void }) {
   const [rows, setRows] = useState<any[]>([]);
-  useEffect(() => { api('/admin/tenants').then(setRows).catch((e) => toast(e.message)); }, []);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => { api('/admin/tenants').then(setRows).catch((e) => toast(e.message)).finally(() => setLoading(false)); }, []);
   return (
     <Shell>
       <div className="pagehead"><h2>Kiracılar</h2><p>ABC OTO kendi alanında bağımsız çalışır.</p></div>
-      <div className="cards">
-        {rows.map((t) => (
-          <div className="card pad" key={t.id}>
-            <h3>{t.brandName}</h3>
-            <p className="muted">{t.slug}</p>
-            <p>{t.tagline}</p>
-          </div>
-        ))}
-      </div>
+      {loading ? <CardSkeletons count={2} /> : (
+        <div className="cards">
+          {rows.map((t) => (
+            <div className="card pad" key={t.id}>
+              <h3>{t.brandName}</h3>
+              <p className="muted">{t.slug}</p>
+              <p>{t.tagline}</p>
+            </div>
+          ))}
+        </div>
+      )}
     </Shell>
   );
 }
@@ -925,7 +1087,7 @@ function TenantsPage({ toast }: { toast: (t: string) => void }) {
 function FinancePage({ toast }: { toast: (t: string) => void }) {
   const [data, setData] = useState<any>(null);
   useEffect(() => { api('/finance/summary').then(setData).catch((e) => toast(e.message)); }, []);
-  if (!data) return <Shell><p>Yükleniyor…</p></Shell>;
+  if (!data) return <Shell><PageLoader label="Finans özeti hazırlanıyor…" /></Shell>;
   return (
     <Shell>
       <div className="pagehead"><h2>Finans özeti</h2><p>{data.note}</p></div>
@@ -944,7 +1106,7 @@ function PaymentsPage({ toast }: { toast: (t: string) => void }) {
   const [data, setData] = useState<any>(null);
   const load = () => api('/finance/payments').then(setData).catch((e) => toast(e.message));
   useEffect(() => { load(); }, []);
-  if (!data) return <Shell><p>Yükleniyor…</p></Shell>;
+  if (!data) return <Shell><PageLoader label="Ödeme listesi açılıyor…" /></Shell>;
   return (
     <Shell>
       <div className="pagehead"><h2>Ödeme ve onay</h2></div>
@@ -988,18 +1150,21 @@ function PaymentsPage({ toast }: { toast: (t: string) => void }) {
 
 function LedgerPage({ toast }: { toast: (t: string) => void }) {
   const [rows, setRows] = useState<any[]>([]);
-  useEffect(() => { api('/finance/ledger').then(setRows).catch((e) => toast(e.message)); }, []);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => { api('/finance/ledger').then(setRows).catch((e) => toast(e.message)).finally(() => setLoading(false)); }, []);
   return (
     <Shell>
       <div className="pagehead"><h2>Hesap hareketleri</h2></div>
-      <div className="panel tablewrap">
-        <table>
-          <thead><tr><th>Tarih</th><th>İşlem</th><th>Tutar</th><th>Hak</th></tr></thead>
-          <tbody>
-            {rows.map((r) => <tr key={r.id}><td>{dt(r.createdAt)}</td><td>{r.label}</td><td>{tl(Number(r.amount))}</td><td>{r.credits}</td></tr>)}
-          </tbody>
-        </table>
-      </div>
+      {loading ? <TableSkeleton /> : (
+        <div className="panel tablewrap">
+          <table>
+            <thead><tr><th>Tarih</th><th>İşlem</th><th>Tutar</th><th>Hak</th></tr></thead>
+            <tbody>
+              {rows.map((r) => <tr key={r.id}><td>{dt(r.createdAt)}</td><td>{r.label}</td><td>{tl(Number(r.amount))}</td><td>{r.credits}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Shell>
   );
 }
@@ -1009,7 +1174,7 @@ function SupplierPage({ toast }: { toast: (t: string) => void }) {
   const [form, setForm] = useState({ name: '', marketValue: 5000, cost: 4000, stock: 5, category: 'Elektronik', kind: 'speaker' });
   const load = () => api('/supplier/home').then(setData).catch((e) => toast(e.message));
   useEffect(() => { load(); }, []);
-  if (!data) return <Shell><p>Yükleniyor…</p></Shell>;
+  if (!data) return <Shell><PageLoader label="İş merkezi açılıyor…" /></Shell>;
   return (
     <Shell>
       <div className="pagehead"><h2>{data.supplier?.name}</h2><p>Yalnızca kendi teklif ve çekilişlerin görünür.</p></div>
@@ -1031,8 +1196,9 @@ function TenantHome({ toast }: { toast: (t: string) => void }) {
 
 function TenantDraws({ toast }: { toast: (t: string) => void }) {
   const [rows, setRows] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ name: '', marketValue: 10000, ticketPrice: 20, ticketCount: 16, durationType: 'WEEKLY', category: 'Otomobil', kind: 'car' });
-  const load = () => api('/draws').then(setRows).catch((e) => toast(e.message));
+  const load = () => api('/draws').then(setRows).catch((e) => toast(e.message)).finally(() => setLoading(false));
   useEffect(() => { load(); }, []);
   return (
     <Shell>
@@ -1044,25 +1210,28 @@ function TenantDraws({ toast }: { toast: (t: string) => void }) {
         <label>Adet<input type="number" value={form.ticketCount} onChange={(e) => setForm({ ...form, ticketCount: Number(e.target.value) })} /></label>
       </div>
       <button className="btn primary" onClick={async () => { await api('/admin/draws', { method: 'POST', body: JSON.stringify(form) }); toast('Çekiliş açıldı.'); load(); }}>Çekiliş aç</button>
-      <DrawTable rows={rows} fill={async (id) => { await api(`/admin/draws/${id}/fill`, { method: 'POST' }); load(); }} />
+      {loading && rows.length === 0 ? <TableSkeleton /> : <DrawTable rows={rows} fill={async (id) => { await api(`/admin/draws/${id}/fill`, { method: 'POST' }); load(); }} />}
     </Shell>
   );
 }
 
 function PeoplePage({ toast }: { toast: (t: string) => void }) {
   const [rows, setRows] = useState<any[]>([]);
-  useEffect(() => { api('/admin/people').then(setRows).catch((e) => toast(e.message)); }, []);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => { api('/admin/people').then(setRows).catch((e) => toast(e.message)).finally(() => setLoading(false)); }, []);
   return (
     <Shell>
       <div className="pagehead"><h2>Katılımcılar</h2></div>
-      <div className="panel tablewrap">
-        <table>
-          <thead><tr><th>Kod</th><th>Ad</th><th>Rol</th><th>Bakiye</th></tr></thead>
-          <tbody>
-            {rows.map((r) => <tr key={r.email}><td>{r.publicCode}</td><td>{r.name}</td><td>{r.role}</td><td>{tl(r.balance || 0)}</td></tr>)}
-          </tbody>
-        </table>
-      </div>
+      {loading ? <TableSkeleton /> : (
+        <div className="panel tablewrap">
+          <table>
+            <thead><tr><th>Kod</th><th>Ad</th><th>Rol</th><th>Bakiye</th></tr></thead>
+            <tbody>
+              {rows.map((r) => <tr key={r.email}><td>{r.publicCode}</td><td>{r.name}</td><td>{r.role}</td><td>{tl(r.balance || 0)}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Shell>
   );
 }
@@ -1072,7 +1241,7 @@ export default function App() {
   const { msg, toast } = useToast();
   const start = useMemo(() => (user ? homeFor(user.role) : '/login'), [user]);
 
-  if (loading) return <p className="auth-loading">Yükleniyor…</p>;
+  if (loading) return <div className="auth-loading"><PageLoader label="Hesabın açılıyor…" /></div>;
 
   return (
     <>
