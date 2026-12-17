@@ -2,31 +2,56 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api, dt, STATUS, tl } from './api';
 import { useAuth, type SessionUser } from './auth';
+import { Icon, Moji, SparkleField, xpTrack, type IconName } from './icons';
+import { applyTheme, readTheme, toggleTheme, type Theme } from './theme';
 
 const ART: Record<string, string> = {
-  headphones: 'linear-gradient(160deg,#ffe7b4,#e9a34d)',
-  phone: 'linear-gradient(160deg,#efe4ff,#c0b0e7)',
-  vacuum: 'linear-gradient(160deg,#dbece8,#95c9bc)',
-  car: 'linear-gradient(160deg,#d9e6f3,#7c9eba)',
-  coffee: 'linear-gradient(160deg,#f4dfcb,#c89b78)',
-  tv: 'linear-gradient(160deg,#e6e1f5,#b4a8d6)',
-  keyboard: 'linear-gradient(160deg,#e7e9ec,#a4a9b8)',
-  laptop: 'linear-gradient(160deg,#dce7f4,#9cb4d0)',
-  watch: 'linear-gradient(160deg,#fae2d3,#e6aa8d)',
-  bike: 'linear-gradient(160deg,#e8edce,#a6b36d)',
-  tablet: 'linear-gradient(160deg,#e0e8ee,#9eb0c5)',
-  speaker: 'linear-gradient(160deg,#e9e4da,#b9a588)',
+  headphones: 'linear-gradient(160deg,#ffe7a3,#ffb703)',
+  phone: 'linear-gradient(160deg,#ffd6f2,#c084fc)',
+  vacuum: 'linear-gradient(160deg,#c8ffe8,#5dffc8)',
+  car: 'linear-gradient(160deg,#cfe4ff,#60a5fa)',
+  coffee: 'linear-gradient(160deg,#ffd7b0,#fb923c)',
+  tv: 'linear-gradient(160deg,#ddd6fe,#818cf8)',
+  keyboard: 'linear-gradient(160deg,#fde68a,#f59e0b)',
+  laptop: 'linear-gradient(160deg,#bae6fd,#38bdf8)',
+  watch: 'linear-gradient(160deg,#fecdd3,#fb7185)',
+  bike: 'linear-gradient(160deg,#d9f99d,#84cc16)',
+  tablet: 'linear-gradient(160deg,#e0e7ff,#818cf8)',
+  speaker: 'linear-gradient(160deg,#fde68a,#fbbf24)',
+};
+
+const NAV_ICON: Record<string, IconName> = {
+  '/': 'house',
+  '/draws': 'compass',
+  '/tickets': 'ticket',
+  '/wallet': 'wallet',
+  '/profile': 'user-round',
+  '/admin': 'crown',
+  '/admin/draws': 'ticket',
+  '/admin/submissions': 'gift',
+  '/admin/deliveries': 'trophy',
+  '/admin/tenants': 'sparkles',
+  '/admin/settings': 'zap',
+  '/trust': 'badge-check',
+  '/admin/logs': 'medal',
+  '/tenant': 'crown',
+  '/tenant/draws': 'ticket',
+  '/tenant/people': 'user-round',
+  '/tenant/settings': 'sparkles',
+  '/finance': 'coins',
+  '/finance/payments': 'gift',
+  '/finance/ledger': 'wallet',
+  '/supplier': 'award',
+  '/supplier/products': 'gift',
+  '/investor': 'gem',
+  '/audit': 'badge-check',
 };
 
 function Logo({ name }: { name: string }) {
   const [a, b] = name.split(' ');
   return (
     <div className="brand">
-      <svg width="36" height="36" viewBox="0 0 48 48" aria-hidden>
-        <circle cx="24" cy="24" r="22" fill="#F6A532" />
-        <path d="M12 21h24v5a4 4 0 0 0 0 8v3H12v-3a4 4 0 0 0 0-8z" fill="#fff9e7" transform="rotate(-12 24 29)" />
-        <path d="M25 10l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#fff" />
-      </svg>
+      <span className="brand-mark"><Moji name="star" size={26} /></span>
       <span>
         {a} <em>{b || ''}</em>
       </span>
@@ -36,6 +61,23 @@ function Logo({ name }: { name: string }) {
 
 function Pill({ status }: { status: string }) {
   return <span className={`pill ${status}`}>{STATUS[status] || status}</span>;
+}
+
+function ThemeToggle() {
+  const [theme, setTheme] = useState<Theme>(readTheme);
+  useEffect(() => { applyTheme(theme); }, [theme]);
+  const next = theme === 'dark' ? 'light' : 'dark';
+  return (
+    <button
+      className="btn small theme-toggle"
+      type="button"
+      aria-label={next === 'light' ? 'Açık temaya geç' : 'Koyu temaya geç'}
+      onClick={() => setTheme(toggleTheme())}
+    >
+      <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
+      {theme === 'dark' ? 'Açık' : 'Koyu'}
+    </button>
+  );
 }
 
 function useToast() {
@@ -122,20 +164,25 @@ function navFor(user: SessionUser) {
 
 function Guard({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="auth">Yükleniyor…</div>;
+  if (loading) return <p className="auth-loading">Yükleniyor…</p>;
   if (!user) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
 
-function Shell({ children, wallet }: { children: ReactNode; wallet?: { balance: number; creditCount: number } | null }) {
+function Shell({ children, wallet }: { children: ReactNode; wallet?: { balance: number; creditCount: number; bonus?: number } | null }) {
   const { user, logout } = useAuth();
   const loc = useLocation();
   const nav = useNavigate();
+  const [progress, setProgress] = useState<any>(null);
+  useEffect(() => {
+    if (user?.role === 'PARTICIPANT') api('/me/progress').then(setProgress).catch(() => undefined);
+  }, [user?.role]);
   if (!user) return null;
   const items = navFor(user);
-  const mobile = user.role === 'PARTICIPANT' ? items : items.slice(0, 5);
+  const mobile = items;
   return (
     <>
+      <SparkleField />
       <div className="notice">KAPALI GELİŞTİRME SÜRÜMÜ · Sanal bakiye · Gerçek ödeme, ödül veya lisanslı çekiliş hizmeti değildir.</div>
       <header className="header">
         <div className="head">
@@ -145,11 +192,21 @@ function Shell({ children, wallet }: { children: ReactNode; wallet?: { balance: 
           <div className="chips">
             {wallet && (
               <>
-                <span className="chip cash">{tl(wallet.balance)}</span>
-                <span className="chip credit">{wallet.creditCount} hak</span>
+                <span className="chip cash"><Moji name="coin" size={18} /><span><small>Bakiye</small>{tl(wallet.balance)}</span></span>
+                <span className="chip credit"><Moji name="ticket" size={18} /><span><small>Hak</small>{wallet.creditCount}</span></span>
+                {wallet.bonus ? <span className="chip xp"><Moji name="gift" size={18} /><span><small>Bonus</small>{tl(wallet.bonus)}</span></span> : null}
               </>
             )}
-            <span className="chip">{user.name}</span>
+            {progress && (
+              <>
+                <span className="chip xp"><Moji name="star" size={18} /><span><small>XP</small>{progress.xp}</span></span>
+                <span className="chip streak"><Moji name="fire" size={18} /><span><small>Seri</small>{progress.streakDays} gün</span></span>
+              </>
+            )}
+            <span className="chip account-chip"><Icon name="user-round" /><span><small>Hesap</small>{user.name}</span></span>
+          </div>
+          <div className="head-actions">
+            <ThemeToggle />
             <button className="btn small" onClick={() => { logout(); nav('/login'); }}>Çıkış</button>
           </div>
         </div>
@@ -158,6 +215,7 @@ function Shell({ children, wallet }: { children: ReactNode; wallet?: { balance: 
         <aside className="side">
           {items.map(([to, label]) => (
             <button key={to} className={`navbtn ${loc.pathname === to ? 'sel' : ''}`} onClick={() => nav(to)}>
+              <Icon name={NAV_ICON[to] || 'sparkle'} />
               {label}
             </button>
           ))}
@@ -167,6 +225,7 @@ function Shell({ children, wallet }: { children: ReactNode; wallet?: { balance: 
       <nav className="bottom">
         {mobile.map(([to, label]) => (
           <button key={to} className={loc.pathname === to ? 'sel' : ''} onClick={() => nav(to)}>
+            <Icon name={NAV_ICON[to] || 'sparkle'} size={16} />
             {label}
           </button>
         ))}
@@ -175,55 +234,118 @@ function Shell({ children, wallet }: { children: ReactNode; wallet?: { balance: 
   );
 }
 
+type DemoAccount = {
+  email: string;
+  name: string;
+  role: string;
+  tenantSlug: string;
+  brandName: string;
+  password: string;
+};
+
+const DEMO_ROLES: { email: string; title: string; detail: string; icon: IconName; primary?: boolean }[] = [
+  { email: 'deniz@sansabak.demo', title: 'Katılımcı', detail: 'Çekilişe katılır ve bilet alır', icon: 'user-round', primary: true },
+  { email: 'yonetim@sansabak.demo', title: 'Yönetici', detail: 'Çekilişleri planlar ve yönetir', icon: 'crown', primary: true },
+  { email: 'admin@abcoto.demo', title: 'Kiracı yöneticisi', detail: 'Kendi alanında çekiliş açar', icon: 'sparkles' },
+  { email: 'uye@abcoto.demo', title: 'Kiracı üyesi', detail: 'ABC OTO alanında katılır', icon: 'ticket' },
+  { email: 'finans@sansabak.demo', title: 'Finans', detail: 'Ödemeyi hazırlar', icon: 'coins' },
+  { email: 'onay@sansabak.demo', title: 'Onay', detail: 'İkinci onayı verir', icon: 'badge-check' },
+  { email: 'nova@sansabak.demo', title: 'Tedarikçi', detail: 'Ürün teklifi gönderir', icon: 'gift' },
+  { email: 'yatirimci@sansabak.demo', title: 'Yatırımcı', detail: 'Özet ve finansı izler', icon: 'gem' },
+  { email: 'denetci@sansabak.demo', title: 'Denetçi', detail: 'Kayıt ve şeffaflığı inceler', icon: 'medal' },
+];
+
 function LoginPage() {
   const { login } = useAuth();
   const nav = useNavigate();
   const [email, setEmail] = useState('deniz@sansabak.demo');
   const [password, setPassword] = useState('Demo123!');
   const [tenantSlug, setTenantSlug] = useState('sansabak');
-  const [accounts, setAccounts] = useState<any[]>([]);
+  const [accounts, setAccounts] = useState<DemoAccount[]>([]);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
 
   useEffect(() => {
-    api<any[]>('/auth/demo-accounts').then(setAccounts).catch(() => undefined);
+    api<DemoAccount[]>('/auth/demo-accounts').then(setAccounts).catch(() => undefined);
   }, []);
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const enter = async (nextEmail: string, nextPassword: string, nextTenant: string) => {
+    setError('');
+    setBusy(nextEmail);
     try {
-      await login(email, password, tenantSlug);
+      await login(nextEmail, nextPassword, nextTenant);
       const me = await api<SessionUser>('/auth/me');
       nav(homeFor(me.role));
     } catch (err: any) {
       setError(err.message);
+    } finally {
+      setBusy('');
     }
   };
 
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    await enter(email, password, tenantSlug);
+  };
+
+  const roleCards = DEMO_ROLES.map((role) => {
+    const acc = accounts.find((a) => a.email === role.email);
+    return { ...role, acc };
+  });
+
   return (
     <div className="auth">
-      <form className="panel" onSubmit={submit}>
+      <SparkleField />
+      <aside className="auth-aside">
+        <div className="hero-spark"><Moji name="sparkles" size={42} /><Moji name="star" size={28} /></div>
         <Logo name="Şansa Bak" />
-        <p className="muted" style={{ margin: '10px 0 16px' }}>Sanal bakiyeli kapalı geliştirme ortamı.</p>
-        <div className="fields" style={{ gridTemplateColumns: '1fr' }}>
-          <label>Demo hesap
-            <select value={email} onChange={(e) => {
-              const acc = accounts.find((a) => a.email === e.target.value);
-              setEmail(e.target.value);
-              if (acc) setTenantSlug(acc.tenantSlug);
-            }}>
-              {accounts.map((a) => (
-                <option key={a.email + a.tenantSlug} value={a.email}>{a.brandName} · {a.name} · {a.role}</option>
-              ))}
-            </select>
-          </label>
-          <label>E-posta<input value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-          <label>Şifre<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        <p>Katıl, sonucu izle, hakkını sakla. Yıldızlar, seriler ve bonus haklar burada parlar.</p>
+      </aside>
+      <form className="auth-form" onSubmit={submit}>
+        <div className="auth-theme"><ThemeToggle /></div>
+        <h1>Giriş</h1>
+        <p className="muted" style={{ margin: '0 0 16px' }}>Demo için hesap türünü seç. Tek dokunuşla o role girersin.</p>
+        <div className="demo-roles">
+          {roleCards.map((role) => (
+            <button
+              key={role.email}
+              type="button"
+              className={`demo-role ${role.primary ? 'primary-role' : ''}`}
+              disabled={!!busy}
+              onClick={() => enter(role.acc?.email || role.email, role.acc?.password || 'Demo123!', role.acc?.tenantSlug || (role.email.endsWith('@abcoto.demo') ? 'abc-oto' : 'sansabak'))}
+            >
+              <Icon name={role.icon} />
+              <span>
+                <strong>{role.title}</strong>
+                <small>{busy === (role.acc?.email || role.email) ? 'Giriş yapılıyor…' : role.detail}</small>
+              </span>
+            </button>
+          ))}
         </div>
         {error && <p style={{ color: 'var(--red)', marginTop: 10 }}>{error}</p>}
-        <div className="row" style={{ marginTop: 14 }}>
-          <button className="btn primary" type="submit">Giriş yap</button>
-          <Link className="btn" to="/register">Kayıt ol</Link>
-        </div>
+        <details className="manual-login">
+          <summary>E-posta ile giriş</summary>
+          <div className="fields" style={{ gridTemplateColumns: '1fr', marginTop: 12 }}>
+            <label>Demo hesap
+              <select value={email} onChange={(e) => {
+                const acc = accounts.find((a) => a.email === e.target.value);
+                setEmail(e.target.value);
+                if (acc) setTenantSlug(acc.tenantSlug);
+              }}>
+                {accounts.map((a) => (
+                  <option key={a.email + a.tenantSlug} value={a.email}>{a.brandName} · {a.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>E-posta<input value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            <label>Şifre<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          </div>
+          <div className="row" style={{ marginTop: 14 }}>
+            <button className="btn primary" type="submit" disabled={!!busy}>Giriş yap</button>
+            <Link className="btn" to="/register">Kayıt ol</Link>
+          </div>
+        </details>
+        <p className="auth-register"><Link to="/register">Hesabın yoksa kayıt ol</Link></p>
       </form>
     </div>
   );
@@ -236,7 +358,13 @@ function RegisterPage() {
   const [error, setError] = useState('');
   return (
     <div className="auth">
-      <form className="panel" onSubmit={async (e) => {
+      <SparkleField />
+      <aside className="auth-aside">
+        <div className="hero-spark"><Moji name="gift" size={40} /><Moji name="star" size={26} /></div>
+        <Logo name="Şansa Bak" />
+        <p>Yeni hesap sanal bakiyeyle açılır. İlk girişte seri ve XP sayacı yanar.</p>
+      </aside>
+      <form className="auth-form" onSubmit={async (e) => {
         e.preventDefault();
         try {
           await register(form);
@@ -245,7 +373,8 @@ function RegisterPage() {
           setError(err.message);
         }
       }}>
-        <Logo name="Şansa Bak" />
+        <div className="auth-theme"><ThemeToggle /></div>
+        <h1>Kayıt</h1>
         <div className="fields" style={{ gridTemplateColumns: '1fr', marginTop: 16 }}>
           <label>Ad<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
           <label>E-posta<input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
@@ -267,7 +396,10 @@ function RegisterPage() {
 function DrawCard({ draw }: { draw: any }) {
   return (
     <article className="card">
-      <div className="art" style={{ background: ART[draw.kind] || ART.speaker }}>{draw.name.slice(0, 18)}</div>
+      <div className="art" style={{ background: ART[draw.kind] || ART.speaker }}>
+        {draw.name.slice(0, 18)}
+        <Moji name={draw.status === 'DONE' ? 'trophy' : 'ticket'} size={26} />
+      </div>
       <div className="pad">
         <div className="between"><Pill status={draw.status} /><span className="muted">{draw.durationLabel}</span></div>
         <h3>{draw.name}</h3>
@@ -275,7 +407,7 @@ function DrawCard({ draw }: { draw: any }) {
         <div className="muted">{draw.supplierName} · {tl(draw.ticketPrice)} / bilet</div>
         <div className="bar"><i style={{ width: `${draw.soldPct}%` }} /></div>
         <div className="between muted"><span>{draw.soldCount} / {draw.ticketCount} bilet</span><span>kalan {draw.remaining}</span></div>
-        <Link className="btn primary" to={`/draws/${draw.id}`}>İncele</Link>
+        <Link className="btn dark" to={`/draws/${draw.id}`}><Icon name="sparkles" size={16} />İncele</Link>
       </div>
     </article>
   );
@@ -295,20 +427,27 @@ function ParticipantHome({ toast }: { toast: (t: string) => void }) {
   return (
     <Shell wallet={wallet}>
       <section className="hero">
+        <div className="hero-spark"><Moji name="sparkles" size={46} /><Moji name="star" size={28} /><Moji name="gift" size={32} /></div>
         <div className="muted">{user?.tenant.tagline}</div>
         <h1>Bugün şansına <span>bak.</span></h1>
         <p>Kurallar açık: bilet dolmadan sonuç yok. Kazanamazsan nakit iade yok; şansına başka çekilişte kullanabileceğin bilet hakkı çıkabilir.</p>
         <div className="row">
-          <Link className="btn dark" to="/draws">Çekilişleri gör</Link>
-          <Link className="btn" to="/wallet">Cüzdan ve haklar</Link>
+          <Link className="btn primary" to="/draws"><Icon name="sparkles" />Çekilişleri gör</Link>
+          <Link className="btn dark" to="/wallet"><Moji name="gift" size={18} />Cüzdan ve haklar</Link>
         </div>
+        {progress && (
+          <div className="xpbar">
+            <div className="bar"><i style={{ width: `${xpTrack(progress.xp).pct}%` }} /></div>
+            <small>{progress.title} · {progress.xp} XP · sonraki unvana {xpTrack(progress.xp).remain} XP</small>
+          </div>
+        )}
       </section>
       {progress && (
         <div className="metrics">
-          <div className="metric"><span>Unvan</span><strong>{progress.title}</strong></div>
-          <div className="metric"><span>Seri</span><strong>{progress.streakDays} gün</strong></div>
-          <div className="metric credit"><span>Bilet hakkı</span><strong>{wallet?.creditCount ?? 0}</strong></div>
-          <div className="metric"><span>XP</span><strong>{progress.xp}</strong></div>
+          <div className="metric bonus"><span><Moji name="trophy" size={18} />Unvan</span><strong>{progress.title}</strong></div>
+          <div className="metric"><span><Moji name="fire" size={18} />Seri</span><strong>{progress.streakDays} gün</strong></div>
+          <div className="metric credit"><span><Moji name="ticket" size={18} />Bilet hakkı</span><strong>{wallet?.creditCount ?? 0}</strong></div>
+          <div className="metric bonus"><span><Moji name="star" size={18} />XP</span><strong>{progress.xp}</strong></div>
         </div>
       )}
       <div className="between"><h2>Devam edenler</h2><Link to="/draws">Tümü</Link></div>
@@ -366,7 +505,7 @@ function DrawDetailPage({ toast }: { toast: (t: string) => void }) {
     <Shell wallet={wallet}>
       <Link to="/draws" className="btn small">← Katalog</Link>
       <div className="panel detail">
-        <div className="art" style={{ height: 240, borderRadius: 16, background: ART[draw.kind] || ART.speaker }}>{draw.name}</div>
+        <div className="art" style={{ height: 240, background: ART[draw.kind] || ART.speaker }}>{draw.name}<Moji name="sparkles" size={42} /></div>
         <div>
           <Pill status={draw.status} />
           <h1 style={{ margin: '8px 0' }}>{draw.name}</h1>
@@ -393,7 +532,7 @@ function DrawDetailPage({ toast }: { toast: (t: string) => void }) {
                   const w = await api('/wallet');
                   setWallet(w);
                 } catch (e: any) { toast(e.message); }
-              }}>Katıl</button>
+              }}><Icon name="ticket" />Katıl</button>
             </>
           )}
           {draw.myTicketCount > 0 && <p style={{ marginTop: 10 }}>Biletlerin: {draw.myTicketNumbers.map((n: number) => `#${n}`).join(', ')}</p>}
@@ -409,6 +548,7 @@ function DrawDetailPage({ toast }: { toast: (t: string) => void }) {
       {scene && (
         <div className="modal" onClick={() => setScene(null)}>
           <div className="panel scene" onClick={(e) => e.stopPropagation()}>
+            <Moji name={scene.won ? 'trophy' : 'sparkles'} size={54} />
             <div className="muted">Sonuç</div>
             <div className="big">#{scene.winnerTicketNo}</div>
             <p>{scene.won ? 'Tebrikler, kazanan bilet sende.' : 'Bu tur kapandı. Sonuç şeffaflık kaydına işlendi.'}</p>
@@ -460,22 +600,22 @@ function WalletPage({ toast }: { toast: (t: string) => void }) {
     <Shell wallet={wallet}>
       <div className="pagehead"><h2>Cüzdanım</h2><p>Ana bakiye çekilebilir sanal tutardır. Bilet hakkı nakde çevrilmez.</p></div>
       <div className="metrics">
-        <div className="metric"><span>Ana bakiye</span><strong>{tl(wallet.balance)}</strong></div>
-        <div className="metric"><span>Bonus</span><strong>{tl(wallet.bonus)}</strong></div>
-        <div className="metric credit"><span>Bilet hakları</span><strong>{wallet.creditCount}</strong></div>
-        <div className="metric"><span>Bekleyen çekim</span><strong>{tl(wallet.pendingWithdraw)}</strong></div>
+        <div className="metric bonus"><span><Moji name="coin" size={18} />Ana bakiye</span><strong>{tl(wallet.balance)}</strong></div>
+        <div className="metric bonus"><span><Moji name="gift" size={18} />Bonus</span><strong>{tl(wallet.bonus)}</strong></div>
+        <div className="metric credit"><span><Moji name="ticket" size={18} />Bilet hakları</span><strong>{wallet.creditCount}</strong></div>
+        <div className="metric"><span><Icon name="wallet" />Bekleyen çekim</span><strong>{tl(wallet.pendingWithdraw)}</strong></div>
       </div>
       <div className="row">
-        <button className="btn primary" onClick={() => setMode('topup')}>Sanal yükle</button>
+        <button className="btn primary" onClick={() => setMode('topup')}><Moji name="coin" size={18} />Sanal yükle</button>
         <button className="btn" onClick={() => setMode('withdraw')}>Çekim talebi</button>
-        <Link className="btn credit" to="/draws">Haklarımı kullan</Link>
+        <Link className="btn credit" to="/draws"><Moji name="ticket" size={18} />Haklarımı kullan</Link>
       </div>
       <div className="panel">
-        <h3>Hakların</h3>
+        <h3><Moji name="gift" size={22} /> Hakların</h3>
         {wallet.credits.length === 0 && <p className="muted">Şu an kullanılabilir hakkın yok.</p>}
         {wallet.credits.map((c: any) => (
-          <div key={c.id} className="between" style={{ padding: '8px 0', borderBottom: '1px solid var(--line)' }}>
-            <strong>{c.remaining} hak</strong>
+          <div key={c.id} className="credit-row">
+            <strong><Moji name="star" size={18} /> {c.remaining} hak</strong>
             <span className="muted">tavan {tl(c.maxTicketPrice)} · son {dt(c.expiresAt)}</span>
           </div>
         ))}
@@ -531,14 +671,19 @@ function ProfilePage({ toast }: { toast: (t: string) => void }) {
       {progress && (
         <>
           <div className="metrics">
-            <div className="metric"><span>Unvan</span><strong>{progress.title}</strong></div>
-            <div className="metric"><span>Seri</span><strong>{progress.streakDays} gün</strong></div>
-            <div className="metric"><span>İzlenen sonuç</span><strong>{progress.resultsWatched}</strong></div>
-            <div className="metric"><span>Katılım</span><strong>{progress.participations}</strong></div>
+            <div className="metric bonus"><span><Moji name="trophy" size={18} />Unvan</span><strong>{progress.title}</strong></div>
+            <div className="metric"><span><Moji name="fire" size={18} />Seri</span><strong>{progress.streakDays} gün</strong></div>
+            <div className="metric"><span><Moji name="star" size={18} />İzlenen sonuç</span><strong>{progress.resultsWatched}</strong></div>
+            <div className="metric credit"><span><Moji name="ticket" size={18} />Katılım</span><strong>{progress.participations}</strong></div>
+          </div>
+          <div className="xpbar" style={{ marginBottom: 16 }}>
+            <div className="bar"><i style={{ width: `${xpTrack(progress.xp).pct}%` }} /></div>
+            <small>{progress.xp} XP · sonraki unvana {xpTrack(progress.xp).remain} XP</small>
           </div>
           <div className="cards">
             {progress.badges.map((b: any) => (
               <div key={b.code} className={`badge ${b.earned ? 'on' : ''}`}>
+                <Moji name={b.earned ? 'medal' : 'star'} size={32} />
                 <strong>{b.name}</strong>
                 <p className="muted">{b.description}</p>
               </div>
@@ -927,7 +1072,7 @@ export default function App() {
   const { msg, toast } = useToast();
   const start = useMemo(() => (user ? homeFor(user.role) : '/login'), [user]);
 
-  if (loading) return <div className="auth">Yükleniyor…</div>;
+  if (loading) return <p className="auth-loading">Yükleniyor…</p>;
 
   return (
     <>
@@ -962,7 +1107,8 @@ export default function App() {
         <Route path="/tenant/settings" element={<Guard><SettingsPage toast={toast} /></Guard>} />
         <Route path="*" element={<Navigate to={user ? start : '/login'} />} />
       </Routes>
-      {msg && <div className="toast">{msg}</div>}
+      {msg && <div className="toast"><Moji name="sparkles" size={18} /> {msg}</div>}
+      <p className="credits-note">İkonlar: Lucide (ISC) · OpenMoji (CC BY-SA 4.0)</p>
     </>
   );
 }

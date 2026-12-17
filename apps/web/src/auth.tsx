@@ -38,8 +38,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applyTheme = (u: SessionUser | null) => {
     const root = document.documentElement;
-    root.style.setProperty('--orange', u?.tenant.primaryColor || '#E96C26');
-    root.style.setProperty('--gold', u?.tenant.accentColor || '#F6A532');
+    const legacy = new Set(['#E96C26', '#F6A532', '#C4491D', '#e96c26', '#f6a532', '#c4491d']);
+    const primary = u?.tenant.primaryColor;
+    root.style.setProperty('--orange', !primary || legacy.has(primary) ? '#FF8A3D' : primary);
   };
 
   const refresh = async () => {
