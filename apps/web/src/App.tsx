@@ -6,18 +6,19 @@ import { Icon, Moji, SparkleField, xpTrack, type IconName } from './icons';
 import { applyTheme, readTheme, toggleTheme, type Theme } from './theme';
 
 const ART: Record<string, string> = {
-  headphones: 'linear-gradient(160deg,#ffe7a3,#ffb703)',
-  phone: 'linear-gradient(160deg,#ffd6f2,#c084fc)',
-  vacuum: 'linear-gradient(160deg,#c8ffe8,#5dffc8)',
-  car: 'linear-gradient(160deg,#cfe4ff,#60a5fa)',
-  coffee: 'linear-gradient(160deg,#ffd7b0,#fb923c)',
-  tv: 'linear-gradient(160deg,#ddd6fe,#818cf8)',
-  keyboard: 'linear-gradient(160deg,#fde68a,#f59e0b)',
-  laptop: 'linear-gradient(160deg,#bae6fd,#38bdf8)',
-  watch: 'linear-gradient(160deg,#fecdd3,#fb7185)',
-  bike: 'linear-gradient(160deg,#d9f99d,#84cc16)',
-  tablet: 'linear-gradient(160deg,#e0e7ff,#818cf8)',
-  speaker: 'linear-gradient(160deg,#fde68a,#fbbf24)',
+  headphones: 'linear-gradient(160deg,#f3dfc0,#d4a15a)',
+  phone: 'linear-gradient(160deg,#ead7c4,#c4895a)',
+  vacuum: 'linear-gradient(160deg,#e4d3b8,#b08958)',
+  car: 'linear-gradient(160deg,#e8dcc8,#c4a46a)',
+  coffee: 'linear-gradient(160deg,#f0d2b0,#c9844a)',
+  tv: 'linear-gradient(160deg,#e6d8c4,#b8956a)',
+  keyboard: 'linear-gradient(160deg,#f0ddb4,#d4a24a)',
+  laptop: 'linear-gradient(160deg,#e4d8c6,#b79268)',
+  watch: 'linear-gradient(160deg,#edd4c4,#c4846a)',
+  bike: 'linear-gradient(160deg,#e4d8b0,#b8a056)',
+  tablet: 'linear-gradient(160deg,#e8dccb,#c2a078)',
+  speaker: 'linear-gradient(160deg,#f2e0b8,#d4ae58)',
+  ticket: 'linear-gradient(160deg,#f3e2bc,#d7b15c)',
 };
 
 const NAV_ICON: Record<string, IconName> = {
@@ -25,7 +26,11 @@ const NAV_ICON: Record<string, IconName> = {
   '/draws': 'compass',
   '/tickets': 'ticket',
   '/wallet': 'wallet',
+  '/plans': 'ticket',
+  '/circles': 'gem',
+  '/circles/:id': 'gem',
   '/profile': 'user-round',
+  '/admin/circles': 'gem',
   '/admin': 'crown',
   '/admin/draws': 'ticket',
   '/admin/submissions': 'gift',
@@ -36,6 +41,7 @@ const NAV_ICON: Record<string, IconName> = {
   '/admin/logs': 'medal',
   '/tenant': 'crown',
   '/tenant/draws': 'ticket',
+  '/tenant/circles': 'gem',
   '/tenant/people': 'user-round',
   '/tenant/settings': 'sparkles',
   '/finance': 'coins',
@@ -165,6 +171,8 @@ function navFor(user: SessionUser) {
     return [
       ['/', 'Keşfet'],
       ['/draws', 'Çekilişler'],
+      ['/circles', 'Altın günü'],
+      ['/plans', 'Abonelik'],
       ['/tickets', 'Biletler'],
       ['/wallet', 'Cüzdan'],
       ['/profile', 'Profil'],
@@ -174,6 +182,7 @@ function navFor(user: SessionUser) {
     return [
       ['/admin', 'Özet'],
       ['/admin/draws', 'Çekilişler'],
+      ['/admin/circles', 'Altın günü'],
       ['/admin/submissions', 'Teklifler'],
       ['/admin/deliveries', 'Teslimat'],
       ['/admin/tenants', 'Kiracılar'],
@@ -186,6 +195,7 @@ function navFor(user: SessionUser) {
     return [
       ['/tenant', 'Kiracı özeti'],
       ['/tenant/draws', 'Çekilişlerim'],
+      ['/tenant/circles', 'Altın günü'],
       ['/tenant/people', 'Katılımcılar'],
       ['/tenant/settings', 'Marka'],
       ['/admin/logs', 'Kayıtlar'],
@@ -247,7 +257,15 @@ function Shell({ children, wallet }: { children: ReactNode; wallet?: { balance: 
   }, [user?.role, wallet]);
   if (!user) return null;
   const items = navFor(user);
-  const mobile = items;
+  const mobile = user.role === 'PARTICIPANT'
+    ? [
+        ['/', 'Keşfet'],
+        ['/draws', 'Çekiliş'],
+        ['/tickets', 'Bilet'],
+        ['/wallet', 'Cüzdan'],
+        ['/profile', 'Profil'],
+      ]
+    : items;
   return (
     <>
       <SparkleField />
@@ -294,7 +312,7 @@ function Shell({ children, wallet }: { children: ReactNode; wallet?: { balance: 
       <div className="shell">
         <aside className="side">
           {items.map(([to, label]) => (
-            <button key={to} className={`navbtn ${loc.pathname === to ? 'sel' : ''}`} onClick={() => nav(to)}>
+            <button key={to} className={`navbtn ${loc.pathname === to || (to !== '/' && loc.pathname.startsWith(`${to}/`)) ? 'sel' : ''}`} onClick={() => nav(to)}>
               <Icon name={NAV_ICON[to] || 'sparkle'} />
               {label}
             </button>
@@ -304,7 +322,7 @@ function Shell({ children, wallet }: { children: ReactNode; wallet?: { balance: 
       </div>
       <nav className="bottom">
         {mobile.map(([to, label]) => (
-          <button key={to} className={loc.pathname === to ? 'sel' : ''} onClick={() => nav(to)}>
+          <button key={to} className={loc.pathname === to || (to !== '/' && loc.pathname.startsWith(`${to}/`)) ? 'sel' : ''} onClick={() => nav(to)}>
             <Icon name={NAV_ICON[to] || 'sparkle'} size={16} />
             {label}
           </button>
@@ -539,7 +557,9 @@ function ParticipantHome({ toast }: { toast: (t: string) => void }) {
         <p>Açık çekilişlerde kazanan bilet her an çıkabilir. Şansına bak, sıradaki ödül senin olabilir.</p>
         <div className="row">
           <Link className="btn primary" to="/draws"><Icon name="sparkles" />Çekilişleri gör</Link>
-          <Link className="btn dark" to="/wallet"><Moji name="gift" size={18} />Cüzdan ve haklar</Link>
+          <Link className="btn dark" to="/circles"><Icon name="gem" />Altın günü</Link>
+          <Link className="btn" to="/plans"><Icon name="ticket" />Abonelik</Link>
+          <Link className="btn" to="/tickets"><Icon name="ticket" />Biletlerim</Link>
         </div>
         {progress && (
           <div className="xpbar">
@@ -751,6 +771,7 @@ function WalletPage({ toast }: { toast: (t: string) => void }) {
         <button className="btn primary" onClick={() => setMode('topup')}><Moji name="coin" size={18} />Sanal yükle</button>
         <button className="btn" onClick={() => setMode('withdraw')}>Çekim talebi</button>
         <Link className="btn credit" to="/draws"><Moji name="ticket" size={18} />Haklarımı kullan</Link>
+        <Link className="btn" to="/plans">Abonelik hakları</Link>
       </div>
       <div className="panel">
         <h3><Moji name="gift" size={22} /> Hakların</h3>
@@ -841,6 +862,9 @@ function ProfilePage({ toast }: { toast: (t: string) => void }) {
         {loading ? <TableSkeleton rows={3} /> : notes.length === 0 ? <p className="muted">Yeni haberler burada parlayacak.</p> : notes.map((n) => <p key={n.id}><strong>{n.title}</strong> · {n.body}</p>)}
       </div>
       <div className="row">
+        <Link className="btn" to="/tickets">Biletlerim</Link>
+        <Link className="btn" to="/circles">Altın günü</Link>
+        <Link className="btn" to="/plans">Abonelik</Link>
         <Link className="btn" to="/results">Sonuçlar</Link>
         <Link className="btn" to="/trust">Şeffaflık</Link>
       </div>
@@ -903,13 +927,13 @@ function TrustPage({ toast }: { toast: (t: string) => void }) {
   );
 }
 
-function AdminHome({ toast }: { toast: (t: string) => void }) {
+function AdminHome({ toast, title = 'Operasyon', subtitle }: { toast: (t: string) => void; title?: string; subtitle?: string }) {
   const [data, setData] = useState<any>(null);
   useEffect(() => { api('/admin/dashboard').then(setData).catch((e) => toast(e.message)); }, []);
   if (!data) return <Shell><PageLoader label="Özet hazırlanıyor…" /></Shell>;
   return (
     <Shell>
-      <div className="pagehead"><h2>Operasyon</h2></div>
+      <div className="pagehead"><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
       <div className="metrics">
         <div className="metric"><span>Aktif</span><strong>{data.active}</strong></div>
         <div className="metric"><span>Planlı</span><strong>{data.upcoming}</strong></div>
@@ -1043,21 +1067,34 @@ function LogsPage({ toast }: { toast: (t: string) => void }) {
 }
 
 function SettingsPage({ toast }: { toast: (t: string) => void }) {
+  const { refresh } = useAuth();
   const [form, setForm] = useState<any>(null);
   useEffect(() => { api('/admin/tenant').then(setForm).catch((e) => toast(e.message)); }, []);
   if (!form) return <Shell><PageLoader label="Marka ayarları açılıyor…" /></Shell>;
   return (
     <Shell>
-      <div className="pagehead"><h2>Marka ve teselli kuralı</h2></div>
+      <div className="pagehead"><h2>Marka ve teselli kuralı</h2><p>Ana renk buton ve seçili menüyü, vurgu rengi fiyat ve ödül vurgularını yönetir.</p></div>
       <div className="panel fields">
         <label>Görünen ad<input value={form.brandName} onChange={(e) => setForm({ ...form, brandName: e.target.value })} /></label>
         <label>Slogan<input value={form.tagline} onChange={(e) => setForm({ ...form, tagline: e.target.value })} /></label>
-        <label>Ana renk<input value={form.primaryColor} onChange={(e) => setForm({ ...form, primaryColor: e.target.value })} /></label>
-        <label>Vurgu<input value={form.accentColor} onChange={(e) => setForm({ ...form, accentColor: e.target.value })} /></label>
+        <label>Ana renk
+          <span className="color-field">
+            <input type="color" value={form.primaryColor || '#C45A14'} onChange={(e) => setForm({ ...form, primaryColor: e.target.value })} />
+            <input value={form.primaryColor} onChange={(e) => setForm({ ...form, primaryColor: e.target.value })} />
+          </span>
+        </label>
+        <label>Vurgu
+          <span className="color-field">
+            <input type="color" value={form.accentColor || '#8F6A22'} onChange={(e) => setForm({ ...form, accentColor: e.target.value })} />
+            <input value={form.accentColor} onChange={(e) => setForm({ ...form, accentColor: e.target.value })} />
+          </span>
+        </label>
         <label>Teselli oranı<input type="number" step="0.01" value={Number(form.consolationRate)} onChange={(e) => setForm({ ...form, consolationRate: e.target.value })} /></label>
         <label>Hak adedi<input type="number" value={form.consolationTickets} onChange={(e) => setForm({ ...form, consolationTickets: e.target.value })} /></label>
       </div>
-      <button className="btn primary" onClick={async () => { await api('/admin/tenant', { method: 'PATCH', body: JSON.stringify(form) }); toast('Kaydedildi.'); }}>Kaydet</button>
+      <div className="actions">
+        <button className="btn primary" onClick={async () => { await api('/admin/tenant', { method: 'PATCH', body: JSON.stringify(form) }); await refresh(); toast('Kaydedildi.'); }}>Kaydet</button>
+      </div>
     </Shell>
   );
 }
@@ -1184,14 +1221,17 @@ function SupplierPage({ toast }: { toast: (t: string) => void }) {
         <label>Talep<input type="number" value={form.cost} onChange={(e) => setForm({ ...form, cost: Number(e.target.value) })} /></label>
         <label>Stok<input type="number" value={form.stock} onChange={(e) => setForm({ ...form, stock: Number(e.target.value) })} /></label>
       </div>
-      <button className="btn primary" onClick={async () => { await api('/supplier/submissions', { method: 'POST', body: JSON.stringify(form) }); toast('Teklif gönderildi.'); load(); }}>Teklif gönder</button>
+      <div className="actions">
+        <button className="btn primary" onClick={async () => { await api('/supplier/submissions', { method: 'POST', body: JSON.stringify(form) }); toast('Teklif gönderildi.'); load(); }}>Teklif gönder</button>
+      </div>
       <DrawTable rows={data.draws} />
     </Shell>
   );
 }
 
 function TenantHome({ toast }: { toast: (t: string) => void }) {
-  return <AdminHome toast={toast} />;
+  const { user } = useAuth();
+  return <AdminHome toast={toast} title={user?.tenant.brandName || 'Kiracı özeti'} subtitle="Bu alan yalnızca kendi çekilişlerini ve katılımcılarını gösterir." />;
 }
 
 function TenantDraws({ toast }: { toast: (t: string) => void }) {
@@ -1209,7 +1249,9 @@ function TenantDraws({ toast }: { toast: (t: string) => void }) {
         <label>Bilet fiyatı<input type="number" value={form.ticketPrice} onChange={(e) => setForm({ ...form, ticketPrice: Number(e.target.value) })} /></label>
         <label>Adet<input type="number" value={form.ticketCount} onChange={(e) => setForm({ ...form, ticketCount: Number(e.target.value) })} /></label>
       </div>
-      <button className="btn primary" onClick={async () => { await api('/admin/draws', { method: 'POST', body: JSON.stringify(form) }); toast('Çekiliş açıldı.'); load(); }}>Çekiliş aç</button>
+      <div className="actions">
+        <button className="btn primary" onClick={async () => { await api('/admin/draws', { method: 'POST', body: JSON.stringify(form) }); toast('Çekiliş açıldı.'); load(); }}>Çekiliş aç</button>
+      </div>
       {loading && rows.length === 0 ? <TableSkeleton /> : <DrawTable rows={rows} fill={async (id) => { await api(`/admin/draws/${id}/fill`, { method: 'POST' }); load(); }} />}
     </Shell>
   );
@@ -1236,6 +1278,244 @@ function PeoplePage({ toast }: { toast: (t: string) => void }) {
   );
 }
 
+function PlansPage({ toast }: { toast: (t: string) => void }) {
+  const { user } = useAuth();
+  const [data, setData] = useState<any>(null);
+  const [wallet, setWallet] = useState<any>(null);
+  const [busy, setBusy] = useState('');
+  const load = async () => {
+    const [catalog, nextWallet] = await Promise.all([
+      api('/plans'),
+      user?.role === 'PARTICIPANT' ? api('/wallet') : Promise.resolve(null),
+    ]);
+    setData(catalog);
+    setWallet(nextWallet);
+  };
+  useEffect(() => { load().catch((e) => toast(e.message)); }, []);
+  if (!data) return <Shell wallet={wallet}><PageLoader label="Abonelikler açılıyor…" /></Shell>;
+  return (
+    <Shell wallet={wallet}>
+      <div className="pagehead">
+        <h2>Aylık abonelik</h2>
+        <p>Bir modele abone ol, her ay bilet hakkı kazan. Haklar bilet tavanına kadar çekilişlerde önce kullanılır.</p>
+      </div>
+      {data.current && (
+        <div className="callout credit">
+          Açık aboneliğin: {data.current.plan.name} · {data.current.plan.ticketRights} hak · dönem sonu {dt(data.current.currentPeriodEnd)}
+          {data.current.status === 'PAST_DUE' ? ' · Yenileme için bakiye bekleniyor.' : ''}
+          {data.current.cancelledAt ? ' · Dönem sonunda yenilenmeyecek.' : ''}
+          {user?.role === 'PARTICIPANT' && !data.current.cancelledAt && (
+            <div style={{ marginTop: 8 }}>
+              <button className="btn small" disabled={!!busy} onClick={async () => {
+                setBusy('cancel');
+                try {
+                  setData(await api('/plans/cancel', { method: 'POST' }));
+                  toast('Abonelik dönem sonunda kapanacak.');
+                } catch (e: any) { toast(e.message); }
+                finally { setBusy(''); }
+              }}>Yenilemeyi durdur</button>
+            </div>
+          )}
+        </div>
+      )}
+      <div className="cards">
+        {data.plans.map((plan: any) => (
+          <article key={plan.id} className="card">
+            <div className="art" style={{ background: ART.ticket || ART.speaker }}>
+              Aylık hak
+              <Moji name="ticket" size={26} />
+            </div>
+            <div className="pad">
+              <h3>{plan.name}</h3>
+              <p className="muted">{plan.blurb}</p>
+              <div className="price">{tl(plan.monthlyPrice)} / ay</div>
+              <p>{plan.paidTickets} bilet hakkı + {plan.bonusTickets} hediye</p>
+              <p className="muted">Bilet tavanı {tl(plan.maxTicketPrice)} · haklar dönem sonunda biter</p>
+              {user?.role === 'PARTICIPANT' && (
+                <button
+                  className="btn primary"
+                  disabled={!!data.current || busy === plan.id}
+                  onClick={async () => {
+                    setBusy(plan.id);
+                    try {
+                      const next = await api<any>('/plans/subscribe', { method: 'POST', body: JSON.stringify({ planId: plan.id }) });
+                      setData(next);
+                      setWallet(await api('/wallet'));
+                      toast(`${plan.name} aboneliğin başladı. Hakların cüzdana işlendi.`);
+                    } catch (e: any) { toast(e.message); }
+                    finally { setBusy(''); }
+                  }}
+                >
+                  {data.current ? 'Açık aboneliğin var' : busy === plan.id ? 'Abone olunuyor…' : 'Abone ol'}
+                </button>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+    </Shell>
+  );
+}
+
+function CirclesPage({ toast, admin }: { toast: (t: string) => void; admin?: boolean }) {
+  const { user } = useAuth();
+  const [rows, setRows] = useState<any[]>([]);
+  const [wallet, setWallet] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [form, setForm] = useState({ name: 'Oyun konsolu altın günü', prizeName: 'Oyun konsolu', marketValue: 50000, seatCount: 12, monthlyAmount: 5000 });
+  const load = async () => {
+    const [circles, nextWallet] = await Promise.all([
+      api('/circles'),
+      user?.role === 'PARTICIPANT' ? api('/wallet') : Promise.resolve(null),
+    ]);
+    setRows(circles);
+    setWallet(nextWallet);
+  };
+  useEffect(() => { load().catch((e) => toast(e.message)).finally(() => setLoading(false)); }, []);
+  return (
+    <Shell wallet={wallet}>
+      <div className="pagehead">
+        <h2>Altın günü</h2>
+        <p>Bir gruba abone ol. Kontenjan dolunca iki haftada bir kura çekilir. Kazanan bir kez ödül alır, sıra henüz kazanmayanlara geçer. Grup bitene kadar herkes bir kez kazanır.</p>
+      </div>
+      {admin && (user?.role === 'PLATFORM_ADMIN' || user?.role === 'TENANT_ADMIN') && (
+        <form className="panel" onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            await api('/circles', { method: 'POST', body: JSON.stringify(form) });
+            toast('Altın günü açıldı.');
+            await load();
+          } catch (err: any) { toast(err.message); }
+        }}>
+          <h3>Yeni altın günü</h3>
+          <div className="fields">
+            <label>Ad<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+            <label>Ödül<input value={form.prizeName} onChange={(e) => setForm({ ...form, prizeName: e.target.value })} /></label>
+            <label>Piyasa değeri<input type="number" value={form.marketValue} onChange={(e) => setForm({ ...form, marketValue: Number(e.target.value) })} /></label>
+            <label>Kişi sayısı<input type="number" min={2} value={form.seatCount} onChange={(e) => setForm({ ...form, seatCount: Number(e.target.value) })} /></label>
+            <label>Aylık aidat<input type="number" value={form.monthlyAmount} onChange={(e) => setForm({ ...form, monthlyAmount: Number(e.target.value) })} /></label>
+          </div>
+          <button className="btn primary" type="submit">Aç</button>
+        </form>
+      )}
+      {loading ? <CardSkeletons count={3} /> : (
+        <div className="cards">
+          {rows.map((circle) => (
+            <article key={circle.id} className="card">
+              <div className="art" style={{ background: ART[circle.kind] || ART.speaker }}>
+                {circle.prizeName}
+                <Moji name="gift" size={26} />
+              </div>
+              <div className="pad">
+                <div className="between"><Pill status={circle.status} /><span className="muted">#{circle.publicNo}</span></div>
+                <h3>{circle.name}</h3>
+                <div className="price">{tl(circle.marketValue)}</div>
+                <p className="muted">{circle.seatCount} kişi · aylık {tl(circle.monthlyAmount)} · {circle.drawEveryDays} günde bir kura</p>
+                <div className="bar"><i style={{ width: `${Math.round((circle.filledCount / circle.seatCount) * 100)}%` }} /></div>
+                <p className="muted">{circle.filledCount} / {circle.seatCount} koltuk · kalan {circle.remainingSeats}</p>
+                {circle.joined && <p>Koltuk {circle.mySeat} · {circle.won ? 'Bu ödülü aldın' : 'Sıran gelebilir'}</p>}
+                <Link className="btn dark" to={`/circles/${circle.id}`}>İncele</Link>
+              </div>
+            </article>
+          ))}
+          {rows.length === 0 && <p className="empty-state">Açık altın günü yok.</p>}
+        </div>
+      )}
+    </Shell>
+  );
+}
+
+function CircleDetailPage({ toast }: { toast: (t: string) => void }) {
+  const { id } = useParams();
+  const { user } = useAuth();
+  const [circle, setCircle] = useState<any>(null);
+  const [wallet, setWallet] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    const [row, nextWallet] = await Promise.all([
+      api(`/circles/${id}`),
+      user?.role === 'PARTICIPANT' ? api('/wallet') : Promise.resolve(null),
+    ]);
+    setCircle(row);
+    setWallet(nextWallet);
+  };
+  useEffect(() => { load().catch((e) => toast(e.message)); }, [id]);
+  if (!circle) return <Shell wallet={wallet}><PageLoader label="Altın günü açılıyor…" /></Shell>;
+  return (
+    <Shell wallet={wallet}>
+      <Link to={user?.role === 'PARTICIPANT' ? '/circles' : user?.role === 'TENANT_ADMIN' ? '/tenant/circles' : '/admin/circles'} className="btn small">← Altın günleri</Link>
+      <div className="panel detail">
+        <div className="art" style={{ height: 240, background: ART[circle.kind] || ART.speaker }}>{circle.prizeName}<Moji name="gift" size={42} /></div>
+        <div>
+          <Pill status={circle.status} />
+          <h1 style={{ margin: '8px 0' }}>{circle.name}</h1>
+          <p className="muted">{tl(circle.marketValue)} · {circle.seatCount} kişi · aylık {tl(circle.monthlyAmount)}</p>
+          <div className="callout">
+            Kontenjan dolunca grup başlar. Her {circle.drawEveryDays} günde bir kura, henüz kazanmayanlar arasından bir kişiyi ödül sahibi yapar. Kazanan aynı grupta bir daha çıkmaz. {circle.seatCount} tur sonunda herkes bir kez {circle.prizeName.toLowerCase()} alır.
+          </div>
+          <p>{circle.filledCount} / {circle.seatCount} koltuk dolu · tur {circle.round}</p>
+          {circle.nextDrawAt && <p className="muted">Sıradaki kura {dt(circle.nextDrawAt)}</p>}
+          {circle.joined && <p>Senin koltuğun {circle.mySeat}. {circle.won ? 'Bu gruptaki ödülü aldın.' : 'Henüz kazanmadın, sıran gelebilir.'}</p>}
+          {user?.role === 'PARTICIPANT' && circle.status === 'OPEN' && !circle.joined && (
+            <button className="btn primary" disabled={busy} onClick={async () => {
+              setBusy(true);
+              try {
+                setCircle(await api(`/circles/${id}/join`, { method: 'POST' }));
+                setWallet(await api('/wallet'));
+                toast('Altın gününe katıldın. İlk aidat bakiyenden alındı.');
+              } catch (e: any) { toast(e.message); }
+              finally { setBusy(false); }
+            }}>{busy ? 'Katılıyorsun…' : `Katıl · ${tl(circle.monthlyAmount)}`}</button>
+          )}
+          {user?.role === 'PLATFORM_ADMIN' && circle.status === 'ACTIVE' && (
+            <button className="btn primary" disabled={busy} onClick={async () => {
+              setBusy(true);
+              try {
+                setCircle(await api(`/circles/${id}/draw`, { method: 'POST' }));
+                toast('Kura çekildi.');
+              } catch (e: any) { toast(e.message); }
+              finally { setBusy(false); }
+            }}>Kurayı çek</button>
+          )}
+        </div>
+      </div>
+      <div className="panel tablewrap">
+        <h3>Koltuklar</h3>
+        <table>
+          <thead><tr><th>Koltuk</th><th>Katılımcı</th><th>Durum</th><th>Tur</th></tr></thead>
+          <tbody>
+            {circle.members.map((m: any) => (
+              <tr key={m.seatNo}>
+                <td>{m.seatNo}{m.mine ? ' · sen' : ''}</td>
+                <td>{m.publicCode}</td>
+                <td><Pill status={m.status} /></td>
+                <td>{m.wonRound ? `Tur ${m.wonRound}` : 'Bekliyor'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {circle.members.length === 0 && <p className="empty-state">İlk koltuk boş. Katılınca grup dolmaya başlar.</p>}
+      </div>
+      <div className="panel tablewrap">
+        <h3>Kuralar</h3>
+        <table>
+          <thead><tr><th>Tur</th><th>Kazanan</th><th>Tarih</th></tr></thead>
+          <tbody>
+            {circle.rounds.map((r: any) => (
+              <tr key={r.roundNo}>
+                <td>{r.roundNo}</td>
+                <td>{r.winnerPublic}{r.mine ? ' · sen' : ''}</td>
+                <td>{dt(r.drawnAt)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {circle.rounds.length === 0 && <p className="empty-state">İlk kura, kontenjan dolunca çekilir.</p>}
+      </div>
+    </Shell>
+  );
+}
+
 export default function App() {
   const { user, loading } = useAuth();
   const { msg, toast } = useToast();
@@ -1253,6 +1533,11 @@ export default function App() {
         <Route path="/draws/:id" element={<Guard><DrawDetailPage toast={toast} /></Guard>} />
         <Route path="/tickets" element={<Guard><TicketsPage toast={toast} /></Guard>} />
         <Route path="/wallet" element={<Guard><WalletPage toast={toast} /></Guard>} />
+        <Route path="/plans" element={<Guard><PlansPage toast={toast} /></Guard>} />
+        <Route path="/circles" element={<Guard><CirclesPage toast={toast} /></Guard>} />
+        <Route path="/circles/:id" element={<Guard><CircleDetailPage toast={toast} /></Guard>} />
+        <Route path="/admin/circles" element={<Guard><CirclesPage toast={toast} admin /></Guard>} />
+        <Route path="/tenant/circles" element={<Guard><CirclesPage toast={toast} admin /></Guard>} />
         <Route path="/profile" element={<Guard><ProfilePage toast={toast} /></Guard>} />
         <Route path="/results" element={<Guard><ResultsPage toast={toast} /></Guard>} />
         <Route path="/trust" element={<Guard><TrustPage toast={toast} /></Guard>} />

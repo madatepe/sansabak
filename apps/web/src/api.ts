@@ -43,4 +43,7 @@ export const STATUS: Record<string, string> = {
   REJECTED: 'Reddedildi',
   PREPARED: 'İkinci onay bekliyor',
   PAID: 'Ödendi',
+  OPEN: 'Katılıma açık',
+  PAST_DUE: 'Ödeme bekliyor',
+  WON: 'Kazandı',
 };

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, getToken, setToken } from './api';
+import { applyTenantBrand, rememberTenant, resetTenantBrand } from './brand';
 
 export type SessionUser = {
   id: string;
@@ -37,10 +38,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const applyTheme = (u: SessionUser | null) => {
-    const root = document.documentElement;
-    const legacy = new Set(['#E96C26', '#F6A532', '#C4491D', '#e96c26', '#f6a532', '#c4491d']);
-    const primary = u?.tenant.primaryColor;
-    root.style.setProperty('--orange', !primary || legacy.has(primary) ? '#FF8A3D' : primary);
+    if (!u) {
+      resetTenantBrand();
+      return;
+    }
+    rememberTenant(u.tenant);
+    applyTenantBrand(u.tenant);
   };
 
   const refresh = async () => {

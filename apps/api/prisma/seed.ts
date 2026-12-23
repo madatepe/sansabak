@@ -9,6 +9,11 @@ function sha(value: string) {
 }
 
 async function reset() {
+  await prisma.goldRound.deleteMany();
+  await prisma.goldMember.deleteMany();
+  await prisma.goldCircle.deleteMany();
+  await prisma.userSubscription.deleteMany();
+  await prisma.subscriptionPlan.deleteMany();
   await prisma.notification.deleteMany();
   await prisma.userBadge.deleteMany();
   await prisma.userProgress.deleteMany();

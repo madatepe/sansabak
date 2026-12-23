@@ -56,6 +56,27 @@ enum LedgerKind {
   CREDIT_REFUND
   CREDIT_EXPIRE
   BONUS_NOTE
+  SUBSCRIPTION
+  CIRCLE_DUE
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+}
+
+enum CircleStatus {
+  OPEN
+  ACTIVE
+  DONE
+  CANCELLED
+}
+
+enum CircleMemberStatus {
+  ACTIVE
+  WON
+  PAST_DUE
 }
 
 model Tenant {
@@ -89,6 +110,11 @@ model Tenant {
   progress      UserProgress[]
   userBadges    UserBadge[]
   notifications Notification[]
+  plans         SubscriptionPlan[]
+  subscriptions UserSubscription[]
+  circles       GoldCircle[]
+  circleMembers GoldMember[]
+  circleRounds  GoldRound[]
 }
 
 model User {
@@ -376,4 +402,105 @@ model Notification {
   tenant Tenant @relation(fields: [tenantId], references: [id])
 
   @@index([tenantId, userId, createdAt])
+}
+
+model SubscriptionPlan {
+  id             String  @id @default(cuid())
+  tenantId       String
+  code           String
+  name           String
+  blurb          String
+  monthlyPrice   Decimal @db.Decimal(14, 2)
+  paidTickets    Int
+  bonusTickets   Int
+  maxTicketPrice Decimal @db.Decimal(14, 2)
+  active         Boolean @default(true)
+
+  tenant        Tenant             @relation(fields: [tenantId], references: [id])
+  subscriptions UserSubscription[]
+
+  @@unique([tenantId, code])
+}
+
+model UserSubscription {
+  id                 String             @id @default(cuid())
+  tenantId           String
+  userId             String
+  planId             String
+  status             SubscriptionStatus @default(ACTIVE)
+  startedAt          DateTime           @default(now())
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  nextChargeAt       DateTime
+  cancelledAt        DateTime?
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id])
+  plan   SubscriptionPlan @relation(fields: [planId], references: [id])
+
+  @@index([tenantId, userId, status])
+  @@index([status, nextChargeAt])
+}
+
+model GoldCircle {
+  id            String       @id @default(cuid())
+  tenantId      String
+  publicNo      Int
+  name          String
+  prizeName     String
+  kind          String       @default("console")
+  marketValue   Decimal      @db.Decimal(14, 2)
+  seatCount     Int
+  monthlyAmount Decimal      @db.Decimal(14, 2)
+  drawEveryDays Int          @default(14)
+  status        CircleStatus @default(OPEN)
+  filledCount   Int          @default(0)
+  round         Int          @default(0)
+  nextDrawAt    DateTime?
+  nextChargeAt  DateTime?
+  createdAt     DateTime     @default(now())
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id])
+  members GoldMember[]
+  rounds  GoldRound[]
+
+  @@unique([tenantId, publicNo])
+  @@index([tenantId, status])
+}
+
+model GoldMember {
+  id        String             @id @default(cuid())
+  tenantId  String
+  circleId  String
+  userId    String
+  publicCode String
+  seatNo    Int
+  status    CircleMemberStatus @default(ACTIVE)
+  joinedAt  DateTime           @default(now())
+  paidThrough DateTime
+  wonRound  Int?
+  wonAt     DateTime?
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id])
+  circle GoldCircle @relation(fields: [circleId], references: [id])
+
+  @@unique([circleId, userId])
+  @@unique([circleId, seatNo])
+}
+
+model GoldRound {
+  id           String   @id @default(cuid())
+  tenantId     String
+  circleId     String
+  roundNo      Int
+  winnerUserId String
+  winnerPublic String
+  seedHex      String
+  seedHash     String
+  drawnAt      DateTime @default(now())
+  delivered    Boolean  @default(false)
+
+  tenant Tenant     @relation(fields: [tenantId], references: [id])
+  circle GoldCircle @relation(fields: [circleId], references: [id])
+
+  @@unique([circleId, roundNo])
 }

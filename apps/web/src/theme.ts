@@ -1,3 +1,5 @@
+import { applyTenantBrand } from './brand';
+
 export type Theme = 'dark' | 'light';
 
 const KEY = 'sansabak-theme';
@@ -25,13 +27,14 @@ export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'light' ? '#fff6e4' : '#140f28');
+  if (meta) meta.setAttribute('content', theme === 'light' ? '#F4F0E8' : '#161410');
   try {
     localStorage.setItem(DEFAULT_MARK, 'light');
     localStorage.setItem(KEY, theme);
   } catch {
     undefined;
   }
+  applyTenantBrand();
 }
 
 export function toggleTheme(): Theme {

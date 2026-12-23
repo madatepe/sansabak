@@ -14,10 +14,14 @@ import { SchedulerService } from './scheduler/scheduler.service';
 import { AuditService } from './audit/audit.service';
 import { GamificationService } from './gamification/gamification.service';
 import { HealthController } from './health.controller';
+import { PlansService } from './plans/plans.service';
+import { PlansController } from './plans/plans.controller';
+import { CirclesService } from './circles/circles.service';
+import { CirclesController } from './circles/circles.controller';
 
 @Module({
   imports: [ConfigModule.forRoot({ isGlobal: true }), ScheduleModule.forRoot(), PrismaModule, AuthModule],
-  controllers: [HealthController, WalletController, DrawsController, OpsController],
+  controllers: [HealthController, WalletController, DrawsController, OpsController, PlansController, CirclesController],
   providers: [
     WalletService,
     DrawsService,
@@ -26,6 +30,8 @@ import { HealthController } from './health.controller';
     SchedulerService,
     AuditService,
     GamificationService,
+    PlansService,
+    CirclesService,
   ],
 })
 export class AppModule {}
